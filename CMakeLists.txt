@@ -30,20 +30,20 @@ endif()
 ####################################################
 if (WINDOWS)
     if (${BUILD_ARCH} STREQUAL "x86")
-        set(SFML_LOC "${CMAKE_SOURCE_DIR}/../../SFML-2.6.2-x86")
+        set(SFML_LOC "${CMAKE_SOURCE_DIR}/../../SFML-3.0.2-x86")
     elseif(${BUILD_ARCH} STREQUAL "x64")
-        set(SFML_LOC "${CMAKE_SOURCE_DIR}/../SFML-2.6.2-x64")
+        set(SFML_LOC "${CMAKE_SOURCE_DIR}/../SFML-3.0.2-x64")
     elseif(${BUILD_ARCH} STREQUAL "ARM64")
-        set(SFML_LOC "<insert>/SFML-2.6.1-ARM64")
+        set(SFML_LOC "<insert>/SFML-3.0.2-ARM64")
     endif()
 elseif(LINUX)
-    set(SFML_LOC "<insert>/SFML-2.6.1-Linux")
+    set(SFML_LOC "/home/zombie/source/repos/SFML-3.0.2")
 elseif(MACOS)
-    set(SFML_LOC "<insert>/SFML-2.6.1-MacOS")
+    set(SFML_LOC "<insert>/SFML-3.0.2-MacOS")
 elseif(IOS)
-    set(SFML_LOC "<insert>/SFML-2.6.1-iOS")
+    set(SFML_LOC "<insert>/SFML-3.0.2-iOS")
 elseif(EMSCRIPTEN)
-    set(SFML_LOC "${CMAKE_SOURCE_DIR}/../../SFML-2.6.1-Emscripten")
+    set(SFML_LOC "/home/zombie/source/repos/SFML-3.0.1-Emscripten")
 endif()
 
 #FILES
@@ -65,7 +65,7 @@ if (WINDOWS)
     #set (WIN32_RESOURCES "src/icon.rc")
 
     set(SFML_DIR "${SFML_LOC}/lib/cmake/SFML")
-    find_package(SFML 2.6 COMPONENTS graphics audio window system network REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
 
     add_executable (${CMAKE_PROJECT_NAME} ${Project_SOURCES} #[[${WIN32_RESOURCES}]])
     set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINK_FLAGS_DEBUG "/SUBSYSTEM:CONSOLE")
@@ -74,7 +74,7 @@ if (WINDOWS)
 elseif(LINUX)
     
     set(SFML_DIR "${SFML_LOC}/lib/cmake/SFML")
-    find_package(SFML 2.6 COMPONENTS graphics audio window system network REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
     add_executable (${CMAKE_PROJECT_NAME} ${Project_SOURCES})
 
 elseif(ANDROID)
@@ -83,7 +83,7 @@ elseif(ANDROID)
     set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO RELEASE)
     set(PATH_TO_SFML ${ANDROID_NDK}/sources/third_party/sfml)
     set(SFML_DIR ${PATH_TO_SFML}/lib/${ANDROID_ABI}/cmake/SFML)
-    find_package(SFML 2.6 COMPONENTS graphics audio window system network REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
 
     add_library(${CMAKE_PROJECT_NAME} SHARED ${Project_SOURCES})
 
@@ -94,7 +94,7 @@ elseif(ANDROID)
 elseif(MACOS)
 
     set(SFML_DIR "${SFML_LOC}/lib/cmake/SFML")
-    find_package(SFML 2.6 COMPONENTS graphics audio window system network REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
 
     set(ICON_NAME "AppLogo.icns")
     set(ICON_PATH "${CMAKE_SOURCE_DIR}/src/${ICON_NAME}")
@@ -115,11 +115,11 @@ elseif(MACOS)
     add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.app/Contents/Libs"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${SFML_LOC}/lib/libsfml-audio.2.6.dylib" "${SFML_LOC}/lib/libsfml-audio-d.2.6.dylib"
-        "${SFML_LOC}/lib/libsfml-system.2.6.dylib" "${SFML_LOC}/lib/libsfml-system-d.2.6.dylib"
-        "${SFML_LOC}/lib/libsfml-window.2.6.dylib" "${SFML_LOC}/lib/libsfml-window-d.2.6.dylib"
-        "${SFML_LOC}/lib/libsfml-graphics.2.6.dylib" "${SFML_LOC}/lib/libsfml-graphics-d.2.6.dylib"
-        "${SFML_LOC}/lib/libsfml-network.2.6.dylib" "${SFML_LOC}/lib/libsfml-network-d.2.6.dylib"
+        "${SFML_LOC}/lib/libsfml-audio.3.0.dylib" "${SFML_LOC}/lib/libsfml-audio-d.3.0.dylib"
+        "${SFML_LOC}/lib/libsfml-system.3.0.dylib" "${SFML_LOC}/lib/libsfml-system-d.3.0.dylib"
+        "${SFML_LOC}/lib/libsfml-window.3.0.dylib" "${SFML_LOC}/lib/libsfml-window-d.3.0.dylib"
+        "${SFML_LOC}/lib/libsfml-graphics.3.0.dylib" "${SFML_LOC}/lib/libsfml-graphics-d.3.0.dylib"
+        "${SFML_LOC}/lib/libsfml-network.3.0.dylib" "${SFML_LOC}/lib/libsfml-network-d.3.0.dylib"
         "${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.app/Contents/Libs"
         COMMENT "Copying dylibs to the app bundle..."
     )
@@ -143,7 +143,7 @@ elseif(MACOS)
 elseif(IOS)
 
     set(SFML_DIR "${SFML_LOC}/lib/cmake/SFML")
-    find_package(SFML 2.6 COMPONENTS graphics audio window system network REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
 
     set(LAUNCH_SCREEN "${CMAKE_SOURCE_DIR}/LaunchScreen.storyboard")
     set(ICON_NAME "AppLogo.icns")
@@ -227,7 +227,7 @@ elseif(EMSCRIPTEN)
     )
     set(CMAKE_EXECUTABLE_SUFFIX ".html")
     set(SFML_DIR "${SFML_LOC}/lib/cmake/SFML")
-    find_package(SFML 2.6 COMPONENTS graphics window system REQUIRED)
+    find_package(SFML 3.0 COMPONENTS Graphics Window System REQUIRED)
     add_executable (${CMAKE_PROJECT_NAME} ${Project_SOURCES})
     target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE ${SFML_EMSCRIPTEN_TARGET_COMPILE_OPTIONS})
     target_link_options(${CMAKE_PROJECT_NAME} PRIVATE ${SFML_EMSCRIPTEN_TARGET_LINK_OPTIONS})
@@ -259,10 +259,10 @@ if (WINDOWS)
 endif()
 ]]
 
-set (LINK_SFML sfml-system sfml-window sfml-graphics)
+set (LINK_SFML SFML::System SFML::Window SFML::Graphics)
 
 if (WINDOWS)
-    target_link_libraries(${CMAKE_PROJECT_NAME} ${LINK_SFML} sfml-main)
+    target_link_libraries(${CMAKE_PROJECT_NAME} ${LINK_SFML} SFML::Main)
 elseif(LINUX)
     target_link_libraries(${CMAKE_PROJECT_NAME} ${LINK_SFML} -lGL -lX11)
 elseif(ANDROID)
@@ -271,7 +271,6 @@ elseif(ANDROID)
         android
         ${LINK_SFML}
         -Wl,--whole-archive sfml-main -Wl,--no-whole-archive
-        openal
         EGL
         GLESv1_CM
     )

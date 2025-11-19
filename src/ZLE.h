@@ -5,7 +5,8 @@
 //    /____\___/|_| |_| |_|_.__/|_|\___| |___/ |_____\___| \_/ \___|_| |_____\__,_|_|\__\___/|_|
 //
 // This is a header file with all classes used by ZLE internally.
-// SFML 2.6 is the main dependency here. Requires C++17.
+// SFML 3.0 is the main dependency here. Requires C++17.
+// From http://zombieschannel.com/zle
 
 #pragma once
 #include <SFML/Graphics.hpp>
@@ -14,47 +15,47 @@
 #include <unordered_map>
 #include <string>
 #include <fstream>
-#include <math.h>
 #include <memory>
 #include <random>
 #include <filesystem>
 #include <thread>
 #include <mutex>
+#include <cstdint>
 
 namespace zle
 {
-	constexpr const char* ZLE_VERSION = "#1.6";
+	constexpr const char* ZLE_VERSION = "#1.7";
 	constexpr const char* TLM_VERSION = "TLM001";
-	constexpr const char* PSY_VERSION = "PSY001";
-	class TileMap : public sf::Transformable, public sf::Drawable
+	constexpr const char* PSY_VERSION = "PSY002";
+	class TileMap final : public sf::Transformable, public sf::Drawable
 	{
 		mutable sf::VertexArray arr;
 		mutable sf::VertexBuffer buff;
-		sf::Vector2u mapSize;
+		sf::Vector2u tileCount;
 		sf::Vector2u tileSize;
 		sf::Vector2u textureTileSize;
 		sf::Color overAllColor;
 		const sf::Texture* texture;
-		unsigned short gapX, gapY;
+		sf::Vector2u textureGap;
 		sf::Color mapColor;
-		mutable sf::Uint8 updateBeforeDraw;
-		std::vector<std::vector<unsigned short>> mapData;
+		mutable std::uint8_t updateBeforeDraw;
+		std::vector<std::vector<std::uint16_t>> mapData;
 		void ResizeBuffer()
 		{
 			//resize buffer
-			mapData.resize(mapSize.x);
-			for (int i = 0; i < mapSize.x; i++)
-				mapData[i].resize(mapSize.y);
-			arr.resize(6 * mapSize.x * mapSize.y);
+			mapData.resize(tileCount.x);
+			for (std::int32_t i = 0; i < tileCount.x; i++)
+				mapData[i].resize(tileCount.y);
+			arr.resize(6 * tileCount.x * tileCount.y);
 			updateBeforeDraw |= 7;
 		}
 		void UpdatePositions() const
 		{
-			for (int i = 0; i < mapSize.x; i++)
-				for (int j = 0; j < mapSize.y; j++)
+			for (std::int32_t i = 0; i < tileCount.x; i++)
+				for (std::int32_t j = 0; j < tileCount.y; j++)
 				{
 					sf::Vector2f position = sf::Vector2f(tileSize.x * i, tileSize.y * j);
-					unsigned int v = (j + mapSize.y * i) * 6;
+					std::uint32_t v = (j + tileCount.y * i) * 6;
 
 					arr[v + 0].position = position;
 					arr[v + 1].position = position + sf::Vector2f(tileSize.x, 0);
@@ -66,27 +67,32 @@ namespace zle
 		}
 		void UpdateColors() const
 		{
-			for (int i = 0; i < arr.getVertexCount(); i++)
+			for (std::int32_t i = 0; i < arr.getVertexCount(); i++)
 				arr[i].color = overAllColor;
 		}
 		void UpdateTexCoord() const
 		{
-			unsigned short totalTilesInTextureX = UINT16_MAX;
+			std::uint16_t totalTilesInTextureX = UINT16_MAX;
 			if (texture)
-				totalTilesInTextureX = texture->getSize().x / (textureTileSize.x + gapX);
-			for (int i = 0; i < mapSize.x; i++)
-				for (int j = 0; j < mapSize.y; j++)
+			{
+				totalTilesInTextureX = texture->getSize().x / (textureTileSize.x + textureGap.x);
+				if (totalTilesInTextureX <= 0)
+					totalTilesInTextureX = 1;
+			}
+			for (std::int32_t i = 0; i < tileCount.x; i++)
+				for (std::int32_t j = 0; j < tileCount.y; j++)
 				{
 					sf::Vector2f position = sf::Vector2f(tileSize.x * i, tileSize.y * j);
-					unsigned int v = (j + mapSize.y * i) * 6;
-					unsigned short TileX = mapData[i][j] % totalTilesInTextureX;
-					unsigned short TileY = mapData[i][j] / totalTilesInTextureX;
-					sf::FloatRect coord = sf::FloatRect(TileX * textureTileSize.x + TileX * gapX, TileY * textureTileSize.y + TileY * gapY, textureTileSize.x, textureTileSize.y);
+					std::uint32_t v = (j + tileCount.y * i) * 6;
+					std::uint16_t TileX = mapData[i][j] % totalTilesInTextureX;
+					std::uint16_t TileY = mapData[i][j] / totalTilesInTextureX;
+					sf::FloatRect coord = sf::FloatRect(sf::Vector2f(TileX * textureTileSize.x + TileX * textureGap.x, TileY * textureTileSize.y + TileY * textureGap.y),
+						sf::Vector2f(textureTileSize.x, textureTileSize.y));
 
-					arr[v + 0].texCoords = sf::Vector2f(coord.left, coord.top);
-					arr[v + 1].texCoords = sf::Vector2f(coord.left + coord.width, coord.top);
-					arr[v + 2].texCoords = sf::Vector2f(coord.left + coord.width, coord.top + coord.height);
-					arr[v + 3].texCoords = sf::Vector2f(coord.left, coord.top + coord.height);
+					arr[v + 0].texCoords = sf::Vector2f(coord.position.x, coord.position.y);
+					arr[v + 1].texCoords = sf::Vector2f(coord.position.x + coord.size.x, coord.position.y);
+					arr[v + 2].texCoords = sf::Vector2f(coord.position.x + coord.size.x, coord.position.y + coord.size.y);
+					arr[v + 3].texCoords = sf::Vector2f(coord.position.x, coord.position.y + coord.size.y);
 
 					arr[v + 4].texCoords = arr[v + 0].texCoords;
 					arr[v + 5].texCoords = arr[v + 2].texCoords;
@@ -113,19 +119,19 @@ namespace zle
 		template<typename T>
 		static void Save(std::string& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s += (reinterpret_cast<char*>(&var))[i];
 		}
 		template<typename T>
 		static void Save(std::ofstream& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s << (reinterpret_cast<char*>(&var))[i];
 		}
 		static void SaveStr(std::ofstream& s, const std::string& var)
 		{
-			sf::Uint32 size = var.size();
-			for (int i = 0; i < sizeof(sf::Uint32); i++)
+			std::uint32_t size = var.size();
+			for (std::int32_t i = 0; i < sizeof(std::uint32_t); i++)
 				s << (reinterpret_cast<char*>(&size))[i];
 			s << var;
 		}
@@ -136,8 +142,8 @@ namespace zle
 		}
 		static void LoadStr(sf::InputStream& input, std::string& data)
 		{
-			sf::Uint32 size;
-			input.read(&size, sizeof(sf::Uint32));
+			std::uint32_t size;
+			input.read(&size, sizeof(std::uint32_t));
 			data.resize(size);
 			input.read(&data[0], size);
 		}
@@ -146,22 +152,25 @@ namespace zle
 		/// <summary>
 		/// Default constructor for a tilemap.
 		/// </summary>
-		TileMap()
-			: texture(nullptr), gapX(0), gapY(0), updateBeforeDraw(0)
+		explicit TileMap(const sf::Texture& texture)
+			: texture(nullptr), updateBeforeDraw(0)
 		{
 			overAllColor = sf::Color::White;
-			mapSize = sf::Vector2u(1, 1);
-			tileSize = sf::Vector2u(1, 1);
-			textureTileSize = sf::Vector2u(1, 1);
-			arr.setPrimitiveType(sf::Triangles);
+			tileCount = sf::Vector2u(5, 5);
+			tileSize = sf::Vector2u(10, 10);
+			textureTileSize = sf::Vector2u(16, 16);
+			textureGap = sf::Vector2u(0, 0);
+			this->texture = &texture;
+			ResizeBuffer();
+			arr.setPrimitiveType(sf::PrimitiveType::Triangles);
 			if (sf::VertexBuffer::isAvailable())
 			{
-				buff.setPrimitiveType(sf::Triangles);
-				buff.setUsage(sf::VertexBuffer::Dynamic);
+				buff.setPrimitiveType(sf::PrimitiveType::Triangles);
+				buff.setUsage(sf::VertexBuffer::Usage::Dynamic);
 			}
 		}
 
-		~TileMap() {}
+		~TileMap() override = default;
 
 		/// <summary>
 		/// Creates a file on the system and saves the number
@@ -169,7 +178,7 @@ namespace zle
 		/// tilemap IDs.
 		/// </summary>
 		/// <param name="fileName">File to save the data into</param>
-		bool saveToFile(const std::filesystem::path& fileName)
+		bool saveToFile(const std::filesystem::path& fileName) const
 		{
 			std::ofstream save1;
 			save1.open(fileName, std::ios::binary);
@@ -181,11 +190,12 @@ namespace zle
 		/// as well as all of their tilemap IDs.
 		/// </summary>
 		/// <param name="save1">Output stream</param>
-		bool saveToFile(std::ofstream& save1, bool legacy = false) const
+		/// <param name="legacy">Load in legacy mode</param>
+		bool saveToFile(std::ofstream& save1, const bool legacy = false) const
 		{
 			if (save1.is_open())
 			{
-				std::string data = "";
+				std::string data;
 				saveToMemory(data, legacy);
 				save1 << data;
 				return true;
@@ -199,14 +209,15 @@ namespace zle
 		/// tilemap IDs.
 		/// </summary>
 		/// <param name="memory">String of memory to save the data into</param>
-		void saveToMemory(std::string& memory, bool legacy = false) const
+		/// <param name="legacy">Load in legacy mode</param>
+		void saveToMemory(std::string& memory, const bool legacy = false) const
 		{
 			if (!legacy)
 				memory += TLM_VERSION;
 			Save(memory, getTileCount().x);
 			Save(memory, getTileCount().y);
-			for (int i = 0; i < getTileCount().x; i++)
-				for (int j = 0; j < getTileCount().y; j++)
+			for (std::int32_t i = 0; i < getTileCount().x; i++)
+				for (std::int32_t j = 0; j < getTileCount().y; j++)
 					Save(memory, getTileID(sf::Vector2u(i, j)));
 		}
 
@@ -219,7 +230,7 @@ namespace zle
 		bool loadFromFile(const std::filesystem::path& fileName)
 		{
 			sf::FileInputStream load1;
-			if (load1.open(fileName.string()))
+			if (load1.open(fileName))
 				return loadFromStream(load1, fileName.extension() == ".tmap");
 			return false;
 		}
@@ -229,12 +240,12 @@ namespace zle
 		/// creates a tilemap with the number of tiles as
 		/// specified in the file and it sets all of the tile IDs.
 		/// </summary>
-		/// <param name="data"></param>
-		/// <param name="Size"></param>
-		void loadFromMemory(const std::string& data, sf::Uint64 size, bool legacy = false)
+		/// <param name="data">String to load from</param>
+		/// <param name="size">Size of the data</param>
+		/// <param name="legacy">Load in legacy mode</param>
+		void loadFromMemory(const std::string& data, std::uint64_t size, bool legacy = false)
 		{
-			sf::MemoryInputStream stream;
-			stream.open(data.c_str(), size);
+			sf::MemoryInputStream stream(data.c_str(), size);
 			loadFromStream(stream, legacy);
 		}
 
@@ -243,7 +254,8 @@ namespace zle
 		/// as loadFromMemory() to load tilemap data.
 		/// </summary>
 		/// <param name="stream">Stream to load from</param>
-		bool loadFromStream(sf::InputStream& stream, bool legacy = false)
+		/// <param name="legacy">Load in legacy mode</param>
+		bool loadFromStream(sf::InputStream& stream, const bool legacy = false)
 		{
 			if (!legacy)
 			{
@@ -256,10 +268,10 @@ namespace zle
 			Load(stream, size.x);
 			Load(stream, size.y);
 			setTileCount(size);
-			for (int i = 0; i < getTileCount().x; i++)
-				for (int j = 0; j < getTileCount().y; j++)
+			for (std::int32_t i = 0; i < getTileCount().x; i++)
+				for (std::int32_t j = 0; j < getTileCount().y; j++)
 				{
-					unsigned short var;
+					std::uint16_t var;
 					Load(stream, var);
 					setTileID(sf::Vector2u(i, j), var);
 				}
@@ -270,9 +282,9 @@ namespace zle
 		/// Returns number of tiles per axis.
 		/// </summary>
 		/// <returns>Unsigned int, tiles per axis</returns>
-		const sf::Vector2u& getTileCount() const
+		sf::Vector2u getTileCount() const
 		{
-			return mapSize;
+			return tileCount;
 		}
 
 		/// <summary>
@@ -288,7 +300,7 @@ namespace zle
 		/// Size of a single tile.
 		/// </summary>
 		/// <returns>Size of a tile</returns>
-		const sf::Vector2u& getTileSize() const
+		sf::Vector2u getTileSize() const
 		{
 			return tileSize;
 		}
@@ -297,16 +309,16 @@ namespace zle
 		/// Get the numbers of pixels that are skipped per tile.
 		/// </summary>
 		/// <returns>Size of the texture gap in pixels</returns>
-		const sf::Vector2u getTextureGap() const
+		sf::Vector2u getTextureGap() const
 		{
-			return sf::Vector2u(gapX, gapY);
+			return textureGap;
 		}
 
 		/// <summary>
 		/// Get size of the portion in a texture that tiles use.
 		/// </summary>
 		/// <returns>Size of the texture that a tile uses in pixels</returns>
-		const sf::Vector2u& getTextureTileSize() const
+		sf::Vector2u getTextureTileSize() const
 		{
 			return textureTileSize;
 		}
@@ -315,7 +327,7 @@ namespace zle
 		/// Get the global color that is applied over tiles.
 		/// </summary>
 		/// <returns>Reference to the color</returns>
-		const sf::Color& getColor() const
+		sf::Color getColor() const
 		{
 			return overAllColor;
 		}
@@ -325,7 +337,7 @@ namespace zle
 		/// </summary>
 		/// <param name="tile">Coordinates of a tile</param>
 		/// <returns>ID of the tile</returns>
-		unsigned short getTileID(const sf::Vector2u& tile) const
+		std::uint16_t getTileID(const sf::Vector2u tile) const
 		{
 			return mapData[tile.x][tile.y];
 		}
@@ -333,10 +345,10 @@ namespace zle
 		/// <summary>
 		/// Sets the total amount of tiles in a tilemap.
 		/// </summary>
-		/// <param name="mapSize">Size of the tilemap in tiles</param>
-		void setTileCount(const sf::Vector2u& mapSize)
+		/// <param name="tileCount">Size of the tilemap in tiles</param>
+		void setTileCount(const sf::Vector2u tileCount)
 		{
-			this->mapSize = mapSize;
+			this->tileCount = tileCount;
 			ResizeBuffer();
 		}
 
@@ -354,7 +366,7 @@ namespace zle
 		/// Sets the size of each tile.
 		/// </summary>
 		/// <param name="tileSize">Size of each tile</param>
-		void setTileSize(const sf::Vector2u& tileSize)
+		void setTileSize(const sf::Vector2u tileSize)
 		{
 			this->tileSize = tileSize;
 			updateBeforeDraw |= 1;
@@ -365,11 +377,10 @@ namespace zle
 		/// occurs when 2 tiles are right next to each other.
 		/// To avoid this, a gap can exist between 2 tiles.
 		/// </summary>
-		/// <param name="gap">Gap size in pixels</param>
-		void setTextureGap(unsigned short gapX, unsigned short gapY)
+		/// <param name="textureGap">Gap size in pixels</param>
+		void setTextureGap(const sf::Vector2u textureGap)
 		{
-			this->gapX = gapX;
-			this->gapY = gapY;
+			this->textureGap = textureGap;
 			updateBeforeDraw |= 4;
 		}
 
@@ -377,7 +388,7 @@ namespace zle
 		/// Size of the texture each tile should use.
 		/// </summary>
 		/// <param name="textureTileSize">Size of the texture a tile uses.</param>
-		void setTextureTileSize(const sf::Vector2u& textureTileSize)
+		void setTextureTileSize(const sf::Vector2u textureTileSize)
 		{
 			this->textureTileSize = textureTileSize;
 			updateBeforeDraw |= 4;
@@ -385,10 +396,10 @@ namespace zle
 
 		/// <summary>
 		/// Sets a color that is multiplied with each
-		/// tile when rendering. 
+		/// tile when rendering.
 		/// </summary>
 		/// <param name="color">Color that the tilemap should use.</param>
-		void setColor(const sf::Color& color)
+		void setColor(const sf::Color color)
 		{
 			overAllColor = color;
 			updateBeforeDraw |= 2;
@@ -397,19 +408,19 @@ namespace zle
 		/// <summary>
 		/// This function changes which part of the texture
 		/// a tile uses. ID 0 starts from the X = 0 and
-		/// increases by TileSize.x. When it reaches the end, 
-		/// X will reset to 0 and Y will increase by TileSize.y. 
+		/// increases by TileSize.x. When it reaches the end,
+		/// X will reset to 0 and Y will increase by TileSize.y.
 		/// </summary>
 		/// <param name="tile">Tile coordinates to change</param>
 		/// <param name="ID">Tile ID to change it to</param>
-		void setTileID(const sf::Vector2u& tile, unsigned short ID)
+		void setTileID(const sf::Vector2u& tile, std::uint16_t ID)
 		{
 			mapData[tile.x][tile.y] = ID;
 			updateBeforeDraw |= 4;
 		}
 	private:
 
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
 			states.texture = texture;
@@ -424,7 +435,7 @@ namespace zle
 	class ParticleSystemEvent
 	{
 	public:
-		enum Type
+		enum class Type
 		{
 			OnUpdate = 1,
 			OnDeath = 1 << 1,
@@ -437,22 +448,22 @@ namespace zle
 		float particleRotation = 0;
 		sf::Color particleColor = sf::Color();
 		sf::Time lifeTime = sf::Time();
-		ParticleSystemEvent() {}
+		ParticleSystemEvent() = default;
 		ParticleSystemEvent(const Type& type, const sf::Vector2f& particlePosition, const float& particleRotation, const sf::Color& particleColor, const sf::Time& lifeTime)
 			: type(type), particlePosition(particlePosition), particleRotation(particleRotation), particleColor(particleColor), lifeTime(lifeTime)
 		{
 		}
-		~ParticleSystemEvent() {}
+		~ParticleSystemEvent() = default;
 	};
-	class ParticleSystem : public sf::Drawable, public sf::Transformable
+	class ParticleSystem final : public sf::Drawable, public sf::Transformable
 	{
 	public:
 		enum class ParticleType;
 	private:
-		struct Particle : public sf::Transformable
+		struct Particle final : public sf::Transformable
 		{
-			sf::Uint8 vertexCount;
-			sf::Vertex* vertices;
+			std::uint8_t vertexCount = 0;
+			sf::Vertex* vertices = nullptr;
 			sf::Color currentColor;
 			sf::Color startColor;
 			sf::Color endColor;
@@ -461,31 +472,29 @@ namespace zle
 			sf::Vector2f direction;
 			sf::Vector2f offset;
 			sf::Vector2f force;
-			float startSize;
-			float endSize;
-			float startSpeed;
-			float endSpeed;
-			bool inUse;
+			float startSize = 0;
+			float endSize = 0;
+			float startSpeed = 0;
+			float endSpeed = 0;
+			bool inUse = 0;
 			Particle()
-				:inUse(0), offset(0, 0), direction(0, 0)
 			{
 
 			}
-			void resetPointCoord()
+			void resetPointCoord() const
 			{
 				switch (vertexCount)
 				{
 				case 1:
 					vertices[0].texCoords = sf::Vector2f(0, 0);
+					break;
 				case 2: case 3:
 				{
-					float add = 360.0 / vertexCount;
-					for (int i = 0; i < vertexCount; i++)
-					{
-						vertices[i].texCoords = sf::Vector2f(cos((add * i - 45) * 0.0174533), sin((add * i - 45) * 0.0174533));
-					}
+					const float add = 360.f / vertexCount;
+					for (std::int32_t i = 0; i < vertexCount; i++)
+						vertices[i].texCoords = sf::Vector2f(cosf((add * i - 45) * 0.0174533f), sinf((add * i - 45) * 0.0174533f));
 				}
-				break;
+					break;
 				case 4:
 					vertices[0].texCoords = sf::Vector2f(-1, -1);
 					vertices[1].texCoords = sf::Vector2f(1, -1);
@@ -505,30 +514,30 @@ namespace zle
 					break;
 				}
 			}
-			const sf::Vector2f getPoint(int index)
+			sf::Vector2f getPoint(std::int32_t index) const
 			{
 				switch (vertexCount)
 				{
 				case 1:
-					return sf::Vector2f(0, 0);
+					return {0, 0};
 				case 2: case 3: case 4:
 				{
-					float add = 360.0 / vertexCount;
-					return sf::Vector2f(cos((add * index - 90) * 0.0174533), sin((add * index - 90) * 0.0174533));
+					float add = 360.f / vertexCount;
+					return {cosf((add * index - 90) * 0.0174533f), sinf((add * index - 90) * 0.0174533f)};
 					break;
 				}
 				case 6:
 				{
-					float add = 360.0 / 4;
+					float add = 360.f / 4;
 					if (index == 4)
-						return sf::Vector2f(cos((-90) * 0.0174533), sin((-90) * 0.0174533));
+						return {cosf((-90) * 0.0174533f), sinf((-90) * 0.0174533)};
 					if (index == 5)
-						return sf::Vector2f(cos((add * 2 - 90) * 0.0174533), sin((add * 2 - 90) * 0.0174533));
-					return sf::Vector2f(cos((add * index - 90) * 0.0174533), sin((add * index - 90) * 0.0174533));
+						return {cosf((add * 2 - 90) * 0.0174533f), sinf((add * 2 - 90) * 0.0174533f)};
+					return {cosf((add * index - 90) * 0.0174533f), sinf((add * index - 90) * 0.0174533f)};
 					break;
 				}
 				}
-				return sf::Vector2f();
+				return {};
 			}
 			void Update()
 			{
@@ -538,7 +547,7 @@ namespace zle
 					vertices[0].color = currentColor;
 				}
 				else
-					for (int i = 0; i < vertexCount; i++)
+					for (std::int32_t i = 0; i < vertexCount; i++)
 					{
 						vertices[i].position = getTransform().transformPoint(getPoint(i));
 						vertices[i].color = currentColor;
@@ -548,8 +557,8 @@ namespace zle
 			}
 		};
 		//event items
-		void* spawnOnEvent[ParticleSystemEvent::Count];
-		bool inherit[3][ParticleSystemEvent::Count];
+		void* spawnOnEvent[static_cast<std::uint32_t>(ParticleSystemEvent::Type::Count)];
+		bool inherit[3][static_cast<std::uint32_t>(ParticleSystemEvent::Type::Count)];
 
 		//random items
 		std::mt19937 randomFunc;
@@ -558,8 +567,8 @@ namespace zle
 		float r_endSpeed;
 		float r_startSize;
 		float r_endSize;
-		sf::Color r_secondaryStart;
-		sf::Color r_secondaryEnd;
+		sf::Glsl::Vec4 r_secondaryStart;
+		sf::Glsl::Vec4 r_secondaryEnd;
 		bool r_useSecondary;
 
 		std::vector<ParticleSystemEvent> events;
@@ -568,18 +577,18 @@ namespace zle
 		std::vector<Particle> particles;
 		sf::Time updateTime = sf::Time::Zero;
 		sf::Time cntDown = sf::Time::Zero;
-		mutable unsigned int totalParticles = 0;
-		sf::Uint8 eventFlags = 0;
+		mutable std::int32_t totalParticles = 0;
+		std::uint8_t eventFlags = 0;
 
-		int updateCalls = 0;
+		std::int32_t updateCalls = 0;
 		//every particle variable
 		sf::Vector2f startPos = sf::Vector2f();
-		unsigned int maxParticles;
+		std::int32_t maxParticles;
 		float lifeSeconds;
 		ParticleType type;
 		float startRotation;
 		float endRotation;
-		unsigned int spawnCount;
+		std::int32_t spawnCount;
 		float spawnSeconds;
 		float spawnRadius;
 		sf::Vector2f constantForce;
@@ -590,8 +599,8 @@ namespace zle
 		float endSpeed;
 		float fireAngle;
 		float fireRotation;
-		sf::Color startColor;
-		sf::Color endColor;
+		sf::Glsl::Vec4 startColor;
+		sf::Glsl::Vec4 endColor;
 		bool BothColors;
 		float fading;
 		bool randomStartRotation;
@@ -602,7 +611,7 @@ namespace zle
 		bool drawNewestOnTop;
 		sf::Time createFor = sf::Time::Zero;
 
-		unsigned int verticesPerParticle() const
+		std::int32_t verticesPerParticle() const
 		{
 			switch (type)
 			{
@@ -616,9 +625,6 @@ namespace zle
 				return 3;
 				break;
 			case ParticleSystem::ParticleType::Quads:
-				return 4;
-				break;
-			case ParticleSystem::ParticleType::QuadsTriangles:
 				return 6;
 				break;
 			default:
@@ -626,16 +632,66 @@ namespace zle
 				break;
 			}
 		}
-		float getParam(const sf::Time& lifeTotal, const sf::Time& lifeLeft, float start, float end) const
+		void DefineParticle(Particle& particle)
 		{
-			float zeroToOne = (lifeTotal.asSeconds() - lifeLeft.asSeconds()) / lifeTotal.asSeconds();
+			particle.lifeTime = sf::seconds(lifeSeconds + getRandomValue11() * r_lifeTime);
+			particle.totalLifeTime = particle.lifeTime;
+			sf::Color startRandom;
+			if (r_useSecondary)
+				startRandom = sf::Color((startColor.x + getRandomValue01() * (r_secondaryStart.x - startColor.x)) * 255.f,
+					(startColor.y + getRandomValue01() * (r_secondaryStart.y - startColor.y)) * 255.f,
+					(startColor.z + getRandomValue01() * (r_secondaryStart.z - startColor.z)) * 255.f);
+			else
+				startRandom = getStartColor();
+
+			sf::Color endRandom;
+			if (r_useSecondary)
+				endRandom = sf::Color((endColor.x + getRandomValue01() * (r_secondaryEnd.x - endColor.x)) * 255.f,
+					(endColor.y + getRandomValue01() * (r_secondaryEnd.y - endColor.y)) * 255.f,
+					(endColor.z + getRandomValue01() * (r_secondaryEnd.z - endColor.z)) * 255.f);
+			else
+				endRandom = getEndColor();
+
+			particle.currentColor = startRandom;
+			particle.startColor = startRandom;
+			particle.endColor = endRandom;
+			particle.force = startForce;
+			particle.inUse = true;
+			particle.startSize = startSize + getRandomValue11() * r_startSize;
+			particle.endSize = endSize + getRandomValue11() * r_endSize;
+			particle.startSpeed = startSpeed + getRandomValue11() * r_startSpeed;
+			particle.endSpeed = endSpeed + getRandomValue11() * r_endSpeed;
+			float randomDirection = getRandomValue01() * fireAngle + fireRotation;
+			particle.direction = sf::Vector2f(cosf(randomDirection * 0.0174533f), sinf(randomDirection * 0.0174533f));
+			particle.setRotation(sf::degrees(randomStartRotation ? getRandomValue01() * 360 : 0));
+			if (texture != nullptr)
+			{
+				const sf::Vector2f size = static_cast<sf::Vector2f>(texture->getSize());
+				particle.resetPointCoord();
+				for (std::int32_t i = 0; i < particle.vertexCount; i++)
+				{
+					sf::Vector2f& v = particle.vertices[i].texCoords;
+					v = sf::Vector2f((v.x + 1) / 2.f * size.x, (v.y + 1) / 2.f * size.y);
+				}
+			}
+			const float random1 = getRandomValueTrig();
+			const float random2 = getRandomValue01();
+			const sf::Vector2f randomPos = startPos + sf::Vector2f(
+				cosf(random1) * random2 * spawnRadius,
+				sinf(random1) * random2 * spawnRadius);
+			particle.offset = randomPos;
+			particle.setPosition(randomPos);
+		}
+		static float getParam(const sf::Time& lifeTotal, const sf::Time& lifeLeft, const float start, const float end)
+		{
+			const float zeroToOne = (lifeTotal.asSeconds() - lifeLeft.asSeconds()) / lifeTotal.asSeconds();
 			return (end - start) * zeroToOne + start;
 		}
 		void refreshPointer()
 		{
 			if (!drawNewestOnTop)
 				return;
-			for (int j = 0; j < particles.size(); j++)
+			for (std::int32_t j = 0; j < particles.size(); j++)
 			{
 				particles[j].vertices = &arr[j * verticesPerParticle()];
 			}
@@ -652,9 +708,9 @@ namespace zle
 		{
 			return static_cast<float>(randomFunc()) / (randomFunc.max() / 2) - 1;
 		}
-		int findFreeParticle()
+		std::int32_t findFreeParticle() const
 		{
-			for (int i = 0; i < particles.size(); i++)
+			for (std::int32_t i = 0; i < particles.size(); i++)
 			{
 				if (!particles[i].inUse)
 					return i;
@@ -671,7 +727,7 @@ namespace zle
 			totalParticles = 0;
 			particles.resize(maxParticles);
 			arr.resize(maxParticles * verticesPerParticle());
-			for (int i = 0; i < particles.size(); i++)
+			for (std::int32_t i = 0; i < particles.size(); i++)
 			{
 				particles[i].vertexCount = verticesPerParticle();
 				particles[i].vertices = &arr[i * verticesPerParticle()];
@@ -682,32 +738,32 @@ namespace zle
 		{
 			if (newTexture == nullptr)
 				return;
-			sf::Vector2f size = static_cast<sf::Vector2f>(newTexture->getSize());
+			const sf::Vector2f size = static_cast<sf::Vector2f>(newTexture->getSize());
 			if (type == ParticleType::Points)
 			{
-				for (int i = 0; i < particles.size(); i++)
+				for (const auto& particle : particles)
 				{
-					particles[i].vertices[0].texCoords = sf::Vector2f(size.x / 2, size.y / 2);
+					particle.vertices[0].texCoords = sf::Vector2f(size.x / 2, size.y / 2);
 				}
 			}
 			else
-				for (int i = 0; i < particles.size(); i++)
+				for (auto& particle : particles)
 				{
-					particles[i].resetPointCoord();
-					for (int j = 0; j < particles[i].vertexCount; j++)
+					particle.resetPointCoord();
+					for (std::int32_t j = 0; j < particle.vertexCount; j++)
 					{
-						sf::Vector2f& v = particles[i].vertices[j].texCoords;
+						sf::Vector2f& v = particle.vertices[j].texCoords;
 						v = sf::Vector2f((v.x + 1) / 2.0 * size.x, (v.y + 1) / 2.0 * size.y);
 					}
 				}
 
 		}
-		void ParticleEvents(ParticleSystemEvent evnt, ParticleSystem* target, int ID)
+		static void ParticleEvents(const ParticleSystemEvent& evnt, const ParticleSystem* target, const std::int32_t ID)
 		{
-			ParticleSystem& o = *reinterpret_cast<ParticleSystem*>(target->spawnOnEvent[ID]);
-			sf::Vector2f startPos = o.getSpawnPosition();
-			sf::Color startColor = o.getStartColor();
-			float lifeTime = o.getLifeTime();
+			ParticleSystem& o = *static_cast<ParticleSystem*>(target->spawnOnEvent[ID]);
+			const sf::Vector2f startPos = o.getSpawnPosition();
+			const sf::Color startColor = o.getStartColor();
+			const float lifeTime = o.getLifeTime();
 			if (target->inherit[0][ID])
 				o.setSpawnPosition(evnt.particlePosition);
 			if (target->inherit[1][ID])
@@ -724,8 +780,8 @@ namespace zle
 		}
 		void createEvent(const ParticleSystemEvent::Type& type, const Particle& particle)
 		{
-			if ((eventFlags & (int)type) > 0)
-				events.emplace_back(type, particle.getPosition(), particle.getRotation(), particle.currentColor, particle.lifeTime);
+			if ((eventFlags & static_cast<int>(type)) > 0)
+				events.emplace_back(type, particle.getPosition(), particle.getRotation().asDegrees(), particle.currentColor, particle.lifeTime);
 		}
 		void deleteParticles()
 		{
@@ -738,8 +794,8 @@ namespace zle
 		{
 			if (sf::VertexBuffer::isAvailable())
 			{
-				buff.setUsage(sf::VertexBuffer::Stream);
-				if (type == ParticleType::QuadsTriangles)
+				buff.setUsage(sf::VertexBuffer::Usage::Stream);
+				if (type == ParticleType::Quads)
 					buff.setPrimitiveType(sf::PrimitiveType::Triangles);
 				else
 					buff.setPrimitiveType(static_cast<sf::PrimitiveType>(type));
@@ -749,19 +805,19 @@ namespace zle
 		template<typename T>
 		static void Save(std::string& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s += (reinterpret_cast<char*>(&var))[i];
 		}
 		template<typename T>
 		static void Save(std::ofstream& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s << (reinterpret_cast<char*>(&var))[i];
 		}
 		static void SaveStr(std::ofstream& s, const std::string& var)
 		{
-			sf::Uint32 size = var.size();
-			for (int i = 0; i < sizeof(sf::Uint32); i++)
+			std::uint32_t size = var.size();
+			for (std::int32_t i = 0; i < sizeof(std::uint32_t); i++)
 				s << (reinterpret_cast<char*>(&size))[i];
 			s << var;
 		}
@@ -772,48 +828,45 @@ namespace zle
 		}
 		static void LoadStr(sf::InputStream& input, std::string& data)
 		{
-			sf::Uint32 size;
-			input.read(&size, sizeof(sf::Uint32));
+			std::uint32_t size;
+			input.read(&size, sizeof(std::uint32_t));
 			data.resize(size);
 			input.read(&data[0], size);
 		}
 	public:
 		enum class ParticleType
 		{
-			Points = sf::Points,
-			Lines = sf::Lines,
-			LineStrip = sf::LineStrip,
-			Triangles = sf::Triangles,
-			TriangleStrip = sf::TriangleStrip,
-			TriangleFan = sf::TriangleFan,
-			Quads = sf::Quads,
-			QuadsTriangles
+			Points = static_cast<int>(sf::PrimitiveType::Points),
+			Lines = static_cast<int>(sf::PrimitiveType::Lines),
+			LineStrip = static_cast<int>(sf::PrimitiveType::LineStrip),
+			Triangles = static_cast<int>(sf::PrimitiveType::Triangles),
+			TriangleStrip = static_cast<int>(sf::PrimitiveType::TriangleStrip),
+			TriangleFan = static_cast<int>(sf::PrimitiveType::TriangleFan),
+			Quads
 		};
 
 		/// <summary>
 		/// Default constructor for a particle system.
 		/// </summary>
 		ParticleSystem()
-			: maxParticles(100), lifeSeconds(1), type(ParticleType::Triangles), startRotation(0), endRotation(0),
-			spawnCount(1), spawnSeconds(0.1), constantForce(0, 0), startForce(0, 0), startSize(2), endSize(2),
-			startSpeed(10), endSpeed(10), startColor(255, 255, 255, 255), endColor(255, 255, 255, 255), fading(1),
-			randomStartRotation(0), createOnUpdate(1), texture(nullptr), firstUpdate(0), keepUpWithFrameRate(0),
-			drawNewestOnTop(1), fireAngle(360.f), fireRotation(0), spawnRadius(0), r_lifeTime(0),
-			r_endSize(0), r_startSize(0), r_startSpeed(0), r_endSpeed(0), r_useSecondary(0), r_secondaryEnd(255, 255, 255, 255), r_secondaryStart(255, 255, 255, 255),
-			randomFunc(time(nullptr)), BothColors(true)
+			: randomFunc(time(nullptr)), r_lifeTime(0), r_startSpeed(0), r_endSpeed(0), r_startSize(0),
+			r_endSize(0), r_secondaryStart(1, 1, 1, 1), r_secondaryEnd(1, 1, 1, 1), r_useSecondary(false), maxParticles(100), lifeSeconds(1),
+			type(ParticleType::Triangles), startRotation(0), endRotation(0), spawnCount(1), spawnSeconds(0.1),
+			spawnRadius(0), constantForce(0, 0), startForce(0, 0), startSize(2), endSize(2),
+			startSpeed(10), endSpeed(10), fireAngle(360.f), fireRotation(0), startColor(1, 1, 1, 1),
+			endColor(1, 1, 1, 1), BothColors(true), fading(1), randomStartRotation(false), createOnUpdate(true), texture(nullptr), firstUpdate(true),
+			keepUpWithFrameRate(false), drawNewestOnTop(true)
 		{
-			for (int i = 0; i < ParticleSystemEvent::Count; i++)
+			for (std::int32_t i = 0; i < static_cast<std::int32_t>(ParticleSystemEvent::Type::Count); i++)
 			{
-				for (int j = 0; j < 3; j++)
-					inherit[j][i] = 0;
+				for (auto& j : inherit)
+					j[i] = false;
 				spawnOnEvent[i] = nullptr;
 			}
 			setup();
 		}
 
-		~ParticleSystem()
-		{
-		}
+		~ParticleSystem() override = default;
 
 		/// <summary>
 		/// Saves the particle system to a new file.
@@ -829,13 +882,14 @@ namespace zle
 		/// <summary>
 		/// Saves the particle system to an existing open file.
 		/// </summary>
-		/// <param name="save1">Stream to save to</param>
-		bool saveToFile(std::ofstream& save1, bool legacy = false) const
+		/// <param name="save1">Stream to save</param>
+		/// <param name="legacy">Save in legacy mode</param>
+		bool saveToFile(std::ofstream& save1, const bool legacy = false) const
 		{
 			if (save1.is_open())
 			{
-				std::string data = "";
-				saveToMemory(data);
+				std::string data;
+				saveToMemory(data, legacy);
 				save1 << data;
 				return true;
 			}
@@ -845,8 +899,9 @@ namespace zle
 		/// <summary>
 		/// Saves the particle system to existing memory.
 		/// </summary>
-		/// <param name="save1">String to save to</param>
-		void saveToMemory(std::string& memory, bool legacy = false) const
+		/// <param name="memory">String to save to</param>
+		/// <param name="legacy">Use legacy mode for saving</param>
+		void saveToMemory(std::string& memory, const bool legacy = false) const
 		{
 			if (!legacy)
 				memory += PSY_VERSION;
@@ -872,13 +927,13 @@ namespace zle
 			Save(memory, getDrawNewestOnTop());
 			Save(memory, getKeepUpWithFrameRate());
 			Save(memory, getSpawnPosition());
-			Save(memory, r_lifeTime);
-			Save(memory, r_secondaryEnd);
-			Save(memory, r_secondaryStart);
-			Save(memory, r_endSize);
-			Save(memory, r_startSize);
-			Save(memory, r_endSpeed);
-			Save(memory, r_startSpeed);
+			Save(memory, getRandomLifeTime());
+			Save(memory, getSecondEndColor());
+			Save(memory, getSecondStartColor());
+			Save(memory, getRandomEndSize());
+			Save(memory, getRandomStartSize());
+			Save(memory, getRandomEndSpeed());
+			Save(memory, getRandomStartSpeed());
 			Save(memory, getSpawnRadius());
 		}
 
@@ -886,18 +941,21 @@ namespace zle
 		/// Loads the particle system from the specified stream.
 		/// Used by loadFromFile().
 		/// </summary>
-		/// <param name="file">Stream to load from</param>
+		/// <param name="stream">Stream to load from</param>
+		/// <param name="legacy">Load in legacy mode</param>
 		bool loadFromStream(sf::InputStream& stream, bool legacy = false)
 		{
+			std::string ver = PSY_VERSION;
+			sf::Color color;
 			if (!legacy)
 			{
-				std::string ver = "123456";
 				stream.read(&ver[0], 6);
-				if (ver != PSY_VERSION)
+				if (ver != PSY_VERSION && ver != "PSY001")
 					return false;
 			}
 			Load(stream, constantForce);
-			Load(stream, endColor);
+			Load(stream, color);
+			endColor = sf::Glsl::Vec4(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
 			Load(stream, endRotation);
 			Load(stream, endSize);
 			Load(stream, endSpeed);
@@ -910,7 +968,8 @@ namespace zle
 			Load(stream, spawnCount);
 			Load(stream, spawnSeconds);
 			Load(stream, fireRotation);
-			Load(stream, startColor);
+			Load(stream, color);
+			startColor = sf::Glsl::Vec4(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
 			Load(stream, startForce);
 			Load(stream, startRotation);
 			Load(stream, startSize);
@@ -919,28 +978,37 @@ namespace zle
 			Load(stream, keepUpWithFrameRate);
 			Load(stream, startPos);
 			Load(stream, r_lifeTime);
-			Load(stream, r_secondaryEnd);
-			Load(stream, r_secondaryStart);
+			Load(stream, color);
+			r_secondaryEnd = sf::Glsl::Vec4(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
+			Load(stream, color);
+			r_secondaryStart = sf::Glsl::Vec4(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
 			Load(stream, r_endSize);
 			Load(stream, r_startSize);
 			Load(stream, r_endSpeed);
 			Load(stream, r_startSpeed);
 			Load(stream, spawnRadius);
+
+			if (ver == "PSY001" || legacy)
+			{
+				if (static_cast<int>(type) == 7) //Quads -> QuadsTriangles
+					type = ParticleType::Quads;
+			}
+
 			setParticleType(type);
 			return true;
 		}
 
 		/// <summary>
-		/// Loads the particle system from a file on the disk. Loads all 
-		/// state variables from the file. This function does not check if 
-		/// the particle system was exported in the correct version and 
+		/// Loads the particle system from a file on the disk. Loads all
+		/// state variables from the file. This function does not check if
+		/// the particle system was exported in the correct version and
 		/// therefore may crash if there is a mismatch.
 		/// </summary>
 		/// <param name="fileName">File to load from</param>
 		bool loadFromFile(const std::filesystem::path& fileName)
 		{
 			sf::FileInputStream load1;
-			if (load1.open(fileName.string()))
+			if (load1.open(fileName))
 				return loadFromStream(load1, fileName.extension() == ".part");
 			return false;
 		}
@@ -949,7 +1017,7 @@ namespace zle
 		/// Returns the angle (direction) in which particles may spawn.
 		/// </summary>
 		/// <returns>Reference to the angle</returns>
-		const float& getSpawnAngle() const
+		float getSpawnAngle() const
 		{
 			return fireAngle;
 		}
@@ -958,7 +1026,7 @@ namespace zle
 		/// Returns the rotation in which particles may spawn.
 		/// </summary>
 		/// <returns>Reference to the rotation</returns>
-		const float& getSpawnRotation() const
+		float getSpawnRotation() const
 		{
 			return fireRotation;
 		}
@@ -967,7 +1035,7 @@ namespace zle
 		/// Returns the maximum allowed number of particles.
 		/// </summary>
 		/// <returns>Reference to max particles</returns>
-		const unsigned int& getMaxParticles() const
+		std::int32_t getMaxParticles() const
 		{
 			return maxParticles;
 		}
@@ -976,7 +1044,7 @@ namespace zle
 		/// Returns the base life time of a particle.
 		/// </summary>
 		/// <returns>Reference to life time</returns>
-		const float& getLifeTime() const
+		float getLifeTime() const
 		{
 			return lifeSeconds;
 		}
@@ -985,7 +1053,7 @@ namespace zle
 		/// Returns the primitive type of the particle.
 		/// </summary>
 		/// <returns>Reference to primitive type</returns>
-		const ParticleType& getParticleType() const
+		ParticleType getParticleType() const
 		{
 			return type;
 		}
@@ -994,7 +1062,7 @@ namespace zle
 		/// Returns the starting rotation of a particle.
 		/// </summary>
 		/// <returns>Reference to the starting rotation</returns>
-		const float& getStartRotation() const
+		float getStartRotation() const
 		{
 			return startRotation;
 		}
@@ -1003,7 +1071,7 @@ namespace zle
 		/// Returns the ending rotation of a particle.
 		/// </summary>
 		/// <returns>Reference to the ending rotation</returns>
-		const float& getEndRotation() const
+		float getEndRotation() const
 		{
 			return endRotation;
 		}
@@ -1012,7 +1080,7 @@ namespace zle
 		/// Returns how many particles are spawned on each Create().
 		/// </summary>
 		/// <returns>Reference to the spawn amount</returns>
-		const unsigned int& getSpawnCount() const
+		std::int32_t getSpawnCount() const
 		{
 			return spawnCount;
 		}
@@ -1021,7 +1089,7 @@ namespace zle
 		/// Returns how frequently are particles spawned.
 		/// </summary>
 		/// <returns>Reference to the spawning time in seconds</returns>
-		const float& getSpawnRate() const
+		float getSpawnRate() const
 		{
 			return spawnSeconds;
 		}
@@ -1030,7 +1098,7 @@ namespace zle
 		/// Returns the constant force that adds up every frame.
 		/// </summary>
 		/// <returns>Reference to the constant force</returns>
-		const sf::Vector2f& getConstantForce() const
+		sf::Vector2f getConstantForce() const
 		{
 			return constantForce;
 		}
@@ -1039,7 +1107,7 @@ namespace zle
 		/// Returns the start force that gets applied when a particle is created.
 		/// </summary>
 		/// <returns>Reference to the constant force</returns>
-		const sf::Vector2f& getStartForce() const
+		sf::Vector2f getStartForce() const
 		{
 			return startForce;
 		}
@@ -1048,7 +1116,7 @@ namespace zle
 		/// Returns the start size of a particle.
 		/// </summary>
 		/// <returns>Reference to the start size</returns>
-		const float& getStartSize() const
+		float getStartSize() const
 		{
 			return startSize;
 		}
@@ -1057,7 +1125,7 @@ namespace zle
 		/// Returns the end size of a particle.
 		/// </summary>
 		/// <returns>Reference to the end size</returns>
-		const float& getEndSize() const
+		float getEndSize() const
 		{
 			return endSize;
 		}
@@ -1066,7 +1134,7 @@ namespace zle
 		/// Returns the start speed of a particle.
 		/// </summary>
 		/// <returns>Reference to the start speed</returns>
-		const float& getStartSpeed() const
+		float getStartSpeed() const
 		{
 			return startSpeed;
 		}
@@ -1075,7 +1143,7 @@ namespace zle
 		/// Returns the end speed of a particle.
 		/// </summary>
 		/// <returns>Reference to the end speed</returns>
-		const float& getEndSpeed() const
+		float getEndSpeed() const
 		{
 			return endSpeed;
 		}
@@ -1084,18 +1152,18 @@ namespace zle
 		/// Returns the start color of a particle.
 		/// </summary>
 		/// <returns>Reference to the start color</returns>
-		const sf::Color& getStartColor() const
+		sf::Color getStartColor() const
 		{
-			return startColor;
+			return sf::Color(startColor.x * 255.f, startColor.y * 255.f, startColor.z * 255.f, startColor.w * 255.f);
 		}
 
 		/// <summary>
 		/// Returns the end color of a particle.
 		/// </summary>
 		/// <returns>Reference to the end color</returns>
-		const sf::Color& getEndColor() const
+		sf::Color getEndColor() const
 		{
-			return endColor;
+			return sf::Color(endColor.x * 255.f, endColor.y * 255.f, endColor.z * 255.f, endColor.w * 255.f);
 		}
 
 		/// <summary>
@@ -1103,7 +1171,7 @@ namespace zle
 		/// Value from 0 (at 0%) to 1 (at 100%).
 		/// </summary>
 		/// <returns>Reference to fading</returns>
-		const float& getFading() const
+		float getFading() const
 		{
 			return fading;
 		}
@@ -1112,7 +1180,7 @@ namespace zle
 		/// Returns if the particle should be randomly rotated when it spawns.
 		/// </summary>
 		/// <returns>True if on, false otherwise</returns>
-		const bool& getRandomStartRotation() const
+		bool getRandomStartRotation() const
 		{
 			return randomStartRotation;
 		}
@@ -1130,7 +1198,7 @@ namespace zle
 		/// Returns a number of particles that are currently active.
 		/// </summary>
 		/// <returns>Reference to the number of particles active</returns>
-		const unsigned int& getActiveParticles() const
+		std::int32_t getActiveParticles() const
 		{
 			if (drawNewestOnTop)
 				totalParticles = particles.size();
@@ -1142,7 +1210,7 @@ namespace zle
 		/// where particles should be spawned.
 		/// </summary>
 		/// <returns>Reference to the particle spawning position</returns>
-		const sf::Vector2f& getSpawnPosition() const
+		sf::Vector2f getSpawnPosition() const
 		{
 			return startPos;
 		}
@@ -1151,7 +1219,7 @@ namespace zle
 		/// Returns the radius from the spawn position where particles can be spawned.
 		/// </summary>
 		/// <returns>Reference to the particle spawning radius</returns>
-		const float& getSpawnRadius() const
+		float getSpawnRadius() const
 		{
 			return spawnRadius;
 		}
@@ -1160,7 +1228,7 @@ namespace zle
 		/// Returns the tolerance for particle life time.
 		/// </summary>
 		/// <returns>Reference to the random life time</returns>
-		const float& getRandomLifeTime() const
+		float getRandomLifeTime() const
 		{
 			return r_lifeTime;
 		}
@@ -1169,7 +1237,7 @@ namespace zle
 		/// Returns the tolerance for particle start speed.
 		/// </summary>
 		/// <returns>Reference to the random start speed</returns>
-		const float& getRandomStartSpeed() const
+		float getRandomStartSpeed() const
 		{
 			return r_startSpeed;
 		}
@@ -1178,7 +1246,7 @@ namespace zle
 		/// Returns the tolerance for particle end speed.
 		/// </summary>
 		/// <returns>Reference to the random start speed</returns>
-		const float& getRandomEndSpeed() const
+		float getRandomEndSpeed() const
 		{
 			return r_endSpeed;
 		}
@@ -1187,7 +1255,7 @@ namespace zle
 		/// Returns the tolerance for particle start size.
 		/// </summary>
 		/// <returns>Reference to the random start size</returns>
-		const float& getRandomStartSize() const
+		float getRandomStartSize() const
 		{
 			return r_startSize;
 		}
@@ -1196,7 +1264,7 @@ namespace zle
 		/// Returns the tolerance for particle end size.
 		/// </summary>
 		/// <returns>Reference to the random end size</returns>
-		const float& getRandomEndSize() const
+		float getRandomEndSize() const
 		{
 			return r_endSize;
 		}
@@ -1206,9 +1274,9 @@ namespace zle
 		/// Used for random particle color selection.
 		/// </summary>
 		/// <returns>Reference to the second start color</returns>
-		const sf::Color& getSecondStartColor() const
+		sf::Color getSecondStartColor() const
 		{
-			return r_secondaryStart;
+			return sf::Color(r_secondaryStart.x * 255.f, r_secondaryStart.y * 255.f, r_secondaryStart.z * 255.f, r_secondaryStart.w * 255.f);
 		}
 
 		/// <summary>
@@ -1216,9 +1284,9 @@ namespace zle
 		/// Used for random particle color selection.
 		/// </summary>
 		/// <returns>Reference to the second end color</returns>
-		const sf::Color& getSecondEndColor() const
+		sf::Color getSecondEndColor() const
 		{
-			return r_secondaryEnd;
+			return sf::Color(r_secondaryEnd.x * 255.f, r_secondaryEnd.y * 255.f, r_secondaryEnd.z * 255.f, r_secondaryEnd.w * 255.f);
 		}
 
 		/// <summary>
@@ -1226,16 +1294,12 @@ namespace zle
 		/// </summary>
 		/// <param name="state">Add or remove flags</param>
 		/// <param name="type">Flags to add/remove</param>
-		void setCaptureEvent(bool state, sf::Uint8 type = static_cast<sf::Uint8>(ParticleSystemEvent::All))
+		void setCaptureEvent(const bool state, const std::uint8_t type = static_cast<std::uint8_t>(ParticleSystemEvent::Type::All))
 		{
 			if (state)
-			{
 				eventFlags |= type;
-			}
 			else
-			{
 				eventFlags &= ~type;
-			}
 		}
 
 		/// <summary>
@@ -1263,13 +1327,13 @@ namespace zle
 		/// <returns>True if an event is available for processing</returns>
 		bool pollEvent(ParticleSystemEvent& event)
 		{
-			if (events.size() > 0)
+			if (!events.empty())
 			{
 				event = events.back();
 				events.pop_back();
-				return 1;
+				return true;
 			}
-			return 0;
+			return false;
 		}
 
 		/// <summary>
@@ -1294,7 +1358,7 @@ namespace zle
 		/// If true, particles will change their color over their lifetime.
 		/// </summary>
 		/// <param name="state">True if particles should change colors, false otherwise</param>
-		void useBothColors(bool state = true)
+		void useBothColors(const bool state = true)
 		{
 			BothColors = state;
 		}
@@ -1311,7 +1375,7 @@ namespace zle
 		/// events.
 		/// </summary>
 		/// <param name="state">True for fifo system, false otherwise</param>
-		void setDrawNewestOnTop(bool state = true)
+		void setDrawNewestOnTop(const bool state = true)
 		{
 			drawNewestOnTop = state;
 			setupArray();
@@ -1323,7 +1387,7 @@ namespace zle
 		/// By default is set to 360.
 		/// </summary>
 		/// <param name="fireAngle">Range for particles to be fired in</param>
-		void setSpawnAngle(float fireAngle = 360.f)
+		void setSpawnAngle(const float fireAngle = 360.f)
 		{
 			this->fireAngle = fireAngle;
 		}
@@ -1333,7 +1397,7 @@ namespace zle
 		/// where particles should be spawned.
 		/// </summary>
 		/// <param name="pos">Offset from the particle system position</param>
-		void setSpawnPosition(const sf::Vector2f& pos)
+		void setSpawnPosition(const sf::Vector2f pos)
 		{
 			this->startPos = pos;
 		}
@@ -1343,7 +1407,7 @@ namespace zle
 		/// where particles should be fired.
 		/// </summary>
 		/// <param name="rotation">Rotation of the firing system</param>
-		void setSpawnRotation(float rotation)
+		void setSpawnRotation(const float rotation)
 		{
 			this->fireRotation = rotation;
 		}
@@ -1353,7 +1417,7 @@ namespace zle
 		/// at the same time in this particle system.
 		/// </summary>
 		/// <param name="count">Maximum number of particles</param>
-		void setMaxParticles(unsigned int count)
+		void setMaxParticles(const std::int32_t count)
 		{
 			maxParticles = count;
 			setupArray();
@@ -1364,63 +1428,63 @@ namespace zle
 		/// Specifies how long each particle is active.
 		/// </summary>
 		/// <param name="seconds">Time each particle is active in seconds</param>
-		void setLifeTime(float seconds)
+		void setLifeTime(const float seconds)
 		{
 			lifeSeconds = seconds;
 		}
 
 		/// <summary>
-		/// Extra life time which is added to the base life time. 
+		/// Extra life time which is added to the base life time.
 		/// It can be at minimum -seconds and at maximum +seconds.
 		/// </summary>
 		/// <param name="seconds">Extra life time offset</param>
-		void setRandomLifeTime(float seconds)
+		void setRandomLifeTime(const float seconds)
 		{
 			r_lifeTime = seconds;
 		}
 
 		/// <summary>
-		/// Extra speed which is added to the base start speed. 
+		/// Extra speed which is added to the base start speed.
 		/// It can be at minimum -speed and at maximum +speed.
 		/// </summary>
 		/// <param name="speed">Extra start speed offset</param>
-		void setRandomStartSpeed(float speed)
+		void setRandomStartSpeed(const float speed)
 		{
 			r_startSpeed = speed;
 		}
 
 		/// <summary>
-		/// Extra speed which is added to the base end speed. 
+		/// Extra speed which is added to the base end speed.
 		/// It can be at minimum -speed and at maximum +speed.
 		/// </summary>
 		/// <param name="speed">Extra end speed offset</param>
-		void setRandomEndSpeed(float speed)
+		void setRandomEndSpeed(const float speed)
 		{
 			r_endSpeed = speed;
 		}
 
 		/// <summary>
-		/// Extra size which is added to the base start size. 
+		/// Extra size which is added to the base start size.
 		/// It can be at minimum -size and at maximum +size.
 		/// </summary>
 		/// <param name="size">Extra start size offset</param>
-		void setRandomStartSize(float size)
+		void setRandomStartSize(const float size)
 		{
 			r_startSize = size;
 		}
 
 		/// <summary>
-		/// Extra size which is added to the base end size. 
+		/// Extra size which is added to the base end size.
 		/// It can be at minimum -size and at maximum +size.
 		/// </summary>
 		/// <param name="size">Extra end size offset</param>
-		void setRandomEndSize(float size)
+		void setRandomEndSize(const float size)
 		{
 			r_endSize = size;
 		}
 
 		/// <summary>
-		/// Specifies if second colors should be used. 
+		/// Specifies if second colors should be used.
 		/// When second colors are active, a random color is picked between
 		/// the base color and the second color, for example: base color is
 		/// pure red and the second color is pure yellow. Colors that might
@@ -1430,7 +1494,7 @@ namespace zle
 		/// picked between 0 and 255.
 		/// </summary>
 		/// <param name="state">True for using second colors, false otherwise</param>
-		void useSecondColors(bool state = false)
+		void useSecondColors(const bool state = false)
 		{
 			r_useSecondary = state;
 		}
@@ -1440,7 +1504,7 @@ namespace zle
 		/// See useSecondColors() for more info.
 		/// </summary>
 		/// <param name="color">Second start color to use</param>
-		void setSecondStartColor(const sf::Color& color)
+		void setSecondStartColor(const sf::Color color)
 		{
 			r_secondaryStart = color;
 		}
@@ -1450,17 +1514,13 @@ namespace zle
 		/// See useSecondColors() for more info.
 		/// </summary>
 		/// <param name="color">Second end color to use</param>
-		void setSecondEndColor(const sf::Color& color)
+		void setSecondEndColor(const sf::Color color)
 		{
 			r_secondaryEnd = color;
 		}
 
 		/// <summary>
 		/// Specifies the particle primitive type used.
-		/// If QuadsTriangles is selected, particle system
-		/// will internally use triangles but create quads
-		/// with 2 triangles to allow for OpenGL ES support
-		/// which does not support quads as a primitive type.
 		/// </summary>
 		/// <param name="type">Primitive type to use</param>
 		void setParticleType(ParticleType type)
@@ -1468,10 +1528,10 @@ namespace zle
 			this->type = type;
 			if (sf::VertexBuffer::isAvailable())
 			{
-				if (type == ParticleType::QuadsTriangles)
+				if (type == ParticleType::Quads)
 					buff.setPrimitiveType(sf::PrimitiveType::Triangles);
 				else
-					buff.setPrimitiveType((sf::PrimitiveType)type);
+					buff.setPrimitiveType(static_cast<sf::PrimitiveType>(type));
 			}
 			setupArray();
 			applyTexture(texture);
@@ -1481,7 +1541,7 @@ namespace zle
 		/// Specifies the starting rotation of particles.
 		/// </summary>
 		/// <param name="rotation">Starting rotation of particles</param>
-		void setStartRotation(float rotation)
+		void setStartRotation(const float rotation)
 		{
 			startRotation = rotation;
 		}
@@ -1490,7 +1550,7 @@ namespace zle
 		/// Specifies the ending rotation of particles.
 		/// </summary>
 		/// <param name="rotation">Ending rotation of particles</param>
-		void setEndRotation(float rotation)
+		void setEndRotation(const float rotation)
 		{
 			endRotation = rotation;
 		}
@@ -1500,7 +1560,7 @@ namespace zle
 		/// Create() is called.
 		/// </summary>
 		/// <param name="count">Number of particles to be spawned on Create()</param>
-		void setSpawnCount(unsigned int count = 1)
+		void setSpawnCount(const std::int32_t count = 1)
 		{
 			spawnCount = count;
 		}
@@ -1509,7 +1569,7 @@ namespace zle
 		/// Specifies how frequently are particles spawned.
 		/// </summary>
 		/// <param name="time">Time between spawning particles in seconds</param>
-		void setSpawnRate(float time)
+		void setSpawnRate(const float time)
 		{
 			spawnSeconds = time;
 			cntDown = sf::Time::Zero;
@@ -1520,7 +1580,7 @@ namespace zle
 		/// Specifies a constant force that adds up to the direction every frame.
 		/// </summary>
 		/// <param name="force">The constant force to apply</param>
-		void setConstantForce(const sf::Vector2f& force)
+		void setConstantForce(const sf::Vector2f force)
 		{
 			constantForce = force;
 		}
@@ -1529,7 +1589,7 @@ namespace zle
 		/// Specifies a start force that gets applied on particle creation.
 		/// </summary>
 		/// <param name="force">The start force to apply</param>
-		void setStartForce(const sf::Vector2f& force)
+		void setStartForce(const sf::Vector2f force)
 		{
 			startForce = force;
 		}
@@ -1538,7 +1598,7 @@ namespace zle
 		/// Specifies a size that a particle has when it is created.
 		/// </summary>
 		/// <param name="size">The start size</param>
-		void setStartSize(float size)
+		void setStartSize(const float size)
 		{
 			startSize = size;
 		}
@@ -1549,7 +1609,7 @@ namespace zle
 		/// it will slowly shift from the start to the end size.
 		/// </summary>
 		/// <param name="size">The end size</param>
-		void setEndSize(float size)
+		void setEndSize(const float size)
 		{
 			endSize = size;
 		}
@@ -1558,7 +1618,7 @@ namespace zle
 		/// Specifies a speed that a particle has when it is created.
 		/// </summary>
 		/// <param name="speed">The start speed</param>
-		void setStartSpeed(float speed)
+		void setStartSpeed(const float speed)
 		{
 			startSpeed = speed;
 		}
@@ -1569,7 +1629,7 @@ namespace zle
 		/// it will slowly shift from the start to the end speed.
 		/// </summary>
 		/// <param name="speed">The end speed</param>
-		void setEndSpeed(float speed)
+		void setEndSpeed(const float speed)
 		{
 			endSpeed = speed;
 		}
@@ -1578,7 +1638,7 @@ namespace zle
 		/// Specifies a color that a particle has when it is created.
 		/// </summary>
 		/// <param name="color">The start color</param>
-		void setStartColor(const sf::Color& color)
+		void setStartColor(const sf::Color color)
 		{
 			startColor = color;
 		}
@@ -1589,7 +1649,7 @@ namespace zle
 		/// it will slowly shift from the start to the end color.
 		/// </summary>
 		/// <param name="color">The end color</param>
-		void setEndColor(const sf::Color& color)
+		void setEndColor(const sf::Color color)
 		{
 			endColor = color;
 		}
@@ -1602,7 +1662,7 @@ namespace zle
 		/// If 1, fading will be instant.
 		/// </summary>
 		/// <param name="value">Value from 0 to 1</param>
-		void setFading(float value)
+		void setFading(const float value)
 		{
 			fading = value;
 		}
@@ -1612,7 +1672,7 @@ namespace zle
 		/// This option disables rotation of particles over life time.
 		/// </summary>
 		/// <param name="state">True for random starting rotation, false otherwise</param>
-		void setRandomStartRotation(bool state = false)
+		void setRandomStartRotation(const bool state = false)
 		{
 			randomStartRotation = state;
 		}
@@ -1636,7 +1696,7 @@ namespace zle
 		/// will spawn particles.
 		/// </summary>
 		/// <param name="createOnUpdate">True if Update() can spawn particles, false otherwise</param>
-		void setCreateOnUpdate(bool createOnUpdate)
+		void setCreateOnUpdate(const bool createOnUpdate)
 		{
 			this->createOnUpdate = createOnUpdate;
 		}
@@ -1649,7 +1709,7 @@ namespace zle
 		/// If false, particle system won't care about such lacks of updates.
 		/// </summary>
 		/// <param name="state">True for spawning extra particles, false otherwise</param>
-		void setKeepUpWithFrameRate(bool state)
+		void setKeepUpWithFrameRate(const bool state)
 		{
 			keepUpWithFrameRate = state;
 			cntDown = sf::Time::Zero;
@@ -1659,7 +1719,7 @@ namespace zle
 		/// <summary>
 		/// Specify a radius from the spawn position where the particles can be spawned.
 		/// </summary>
-		void setSpawnRadius(float radius)
+		void setSpawnRadius(const float radius)
 		{
 			spawnRadius = radius;
 		}
@@ -1669,10 +1729,10 @@ namespace zle
 		/// </summary>
 		void Clear()
 		{
-			for (int i = 0; i < particles.size(); i++)
+			for (auto & particle : particles)
 			{
-				if (particles[i].inUse)
-					particles[i].lifeTime = sf::Time::Zero;
+				if (particle.inUse)
+					particle.lifeTime = sf::Time::Zero;
 			}
 			Update(sf::Time::Zero);
 		}
@@ -1694,61 +1754,16 @@ namespace zle
 		void Create()
 		{
 			if (drawNewestOnTop)
-				for (int j = 0; j < spawnCount; j++)
+				for (std::int32_t j = 0; j < spawnCount; j++)
 				{
 					if (arr.size() / verticesPerParticle() >= maxParticles)
 						return;
 					Particle particle;
 					particle.vertexCount = verticesPerParticle();
-					for (int i = 0; i < verticesPerParticle(); i++)
-						arr.push_back(sf::Vertex());
+					for (std::int32_t i = 0; i < verticesPerParticle(); i++)
+						arr.emplace_back();
 					particle.vertices = &arr[arr.size() - verticesPerParticle()];
-					particle.lifeTime = sf::seconds(lifeSeconds + getRandomValue11() * r_lifeTime);
-					particle.totalLifeTime = particle.lifeTime;
-					sf::Color startRandom;
-					if (r_useSecondary)
-						startRandom = sf::Color(startColor.r + getRandomValue01() * (r_secondaryStart.r - startColor.r),
-							startColor.g + getRandomValue01() * (r_secondaryStart.g - startColor.g),
-							startColor.b + getRandomValue01() * (r_secondaryStart.b - startColor.b));
-					else
-						startRandom = startColor;
-
-					sf::Color endRandom;
-					if (r_useSecondary)
-						endRandom = sf::Color(endColor.r + getRandomValue01() * (r_secondaryEnd.r - endColor.r),
-							endColor.g + getRandomValue01() * (r_secondaryEnd.g - endColor.g),
-							endColor.b + getRandomValue01() * (r_secondaryEnd.b - endColor.b));
-					else
-						endRandom = endColor;
-					particle.currentColor = startRandom;
-					particle.startColor = startRandom;
-					particle.endColor = endRandom;
-					particle.force = startForce;
-					particle.inUse = 1;
-					particle.startSize = startSize + getRandomValue11() * r_startSize;
-					particle.endSize = endSize + getRandomValue11() * r_endSize;
-					particle.startSpeed = startSpeed + getRandomValue11() * r_startSpeed;
-					particle.endSpeed = endSpeed + getRandomValue11() * r_endSpeed;
-					float randomDirection = getRandomValue01() * fireAngle + fireRotation;
-					particle.direction = sf::Vector2f(cos(randomDirection * 0.0174533), sin(randomDirection * 0.0174533));
-					particle.setRotation(randomStartRotation ? getRandomValue01() * 360 : 0);
-					if (texture != nullptr)
-					{
-						sf::Vector2f size = (sf::Vector2f)texture->getSize();
-						particle.resetPointCoord();
-						for (int j = 0; j < particle.vertexCount; j++)
-						{
-							sf::Vector2f& v = particle.vertices[j].texCoords;
-							v = sf::Vector2f((v.x + 1) / 2.0 * size.x, (v.y + 1) / 2.0 * size.y);
-						}
-					}
-					float random1 = getRandomValueTrig();
-					float random2 = getRandomValue01();
-					sf::Vector2f randomPos = startPos + sf::Vector2f(
-						cos(random1) * random2 * spawnRadius,
-						sin(random1) * random2 * spawnRadius);
-					particle.offset = randomPos;
-					particle.setPosition(randomPos);
+					DefineParticle(particle);
 					totalParticles++;
 					particle.Update();
 					particles.push_back(particle);
@@ -1756,60 +1771,20 @@ namespace zle
 				}
 			else
 			{
-				for (int j = 0; j < spawnCount; j++)
+				for (std::int32_t j = 0; j < spawnCount; j++)
 				{
-
-					int id = findFreeParticle();
-
+					const std::int32_t id = findFreeParticle();
 					if (id == -1)
 						return;
 					Particle& particle = particles[id];
-					particle.lifeTime = sf::seconds(lifeSeconds + getRandomValue11() * r_lifeTime);
-					particle.totalLifeTime = particle.lifeTime;
-					sf::Color startRandom;
-					if (r_useSecondary)
-						startRandom = sf::Color(startColor.r + getRandomValue01() * (r_secondaryStart.r - startColor.r),
-							startColor.g + getRandomValue01() * (r_secondaryStart.g - startColor.g),
-							startColor.b + getRandomValue01() * (r_secondaryStart.b - startColor.b));
-					else
-						startRandom = startColor;
-
-					sf::Color endRandom;
-					if (r_useSecondary)
-						endRandom = sf::Color(endColor.r + getRandomValue01() * (r_secondaryEnd.r - endColor.r),
-							endColor.g + getRandomValue01() * (r_secondaryEnd.g - endColor.g),
-							endColor.b + getRandomValue01() * (r_secondaryEnd.b - endColor.b));
-					else
-						endRandom = endColor;
-					particle.currentColor = startRandom;
-					particle.startColor = startRandom;
-					particle.endColor = endRandom;
-					particle.force = startForce;
-					particle.inUse = 1;
-					particle.startSize = startSize + getRandomValue11() * r_startSize;
-					particle.endSize = endSize + getRandomValue11() * r_endSize;
-					particle.startSpeed = startSpeed + getRandomValue11() * r_startSpeed;
-					particle.endSpeed = endSpeed + getRandomValue11() * r_endSpeed;
-
-					float randomDirection = getRandomValue01() * fireAngle + fireRotation;
-					particle.direction = sf::Vector2f(cos(randomDirection * 0.0174533), sin(randomDirection * 0.0174533));
-					particle.setRotation(randomStartRotation ? getRandomValue01() * 360 : 0);
-					float random1 = getRandomValueTrig();
-					float random2 = getRandomValue01();
-					sf::Vector2f randomPos = startPos + sf::Vector2f(
-						cos(random1) * random2 * spawnRadius,
-						sin(random1) * random2 * spawnRadius);
-					particle.offset = randomPos;
-					particle.setPosition(randomPos);
-					particle.Update();
+					DefineParticle(particle);
 					totalParticles++;
+					particle.Update();
 
 					createEvent(ParticleSystemEvent::Type::OnCreate, particle);
 				}
 			}
 			refreshPointer();
-			return;
-
 		}
 
 		/// <summary>
@@ -1822,7 +1797,7 @@ namespace zle
 		/// <param name="deltaTime">Time since last frame</param>
 		void Update(const sf::Time& deltaTime)
 		{
-			sf::Clock clock;
+			const sf::Clock clock;
 			if (createOnUpdate)
 			{
 				cntDown -= deltaTime;
@@ -1852,7 +1827,7 @@ namespace zle
 					}
 				}
 			}
-			for (int i = 0; i < particles.size(); i++)
+			for (std::int32_t i = 0; i < particles.size(); i++)
 			{
 				if (!particles[i].inUse)
 					continue;
@@ -1860,21 +1835,19 @@ namespace zle
 				Particle& p = particles[i];
 				p.lifeTime -= deltaTime;
 			}
-			int cnt = 0;
 			if (drawNewestOnTop)
 			{
-				cnt = 0;
-				for (int i = 0; i < particles.size(); i++)
+				std::int32_t cnt = 0;
+				for (auto& particle : particles)
 				{
-					if (!particles[i].inUse)
+					if (!particle.inUse)
 						continue;
-					Particle& p = particles[i];
-					if (p.lifeTime.asSeconds() <= 0)
+					if (particle.lifeTime.asSeconds() <= 0)
 					{
 						cnt++;
-						createEvent(ParticleSystemEvent::Type::OnDeath, p);
-						p.currentColor = sf::Color::Transparent;
-						p.Update();
+						createEvent(ParticleSystemEvent::Type::OnDeath, particle);
+						particle.currentColor = sf::Color::Transparent;
+						particle.Update();
 					}
 					else
 						break;
@@ -1882,7 +1855,7 @@ namespace zle
 				if (cnt > 0)
 				{
 					//kill particle
-					for (int j = 0; j < verticesPerParticle(); j++)
+					for (std::int32_t j = 0; j < verticesPerParticle(); j++)
 						arr.erase(arr.begin(), arr.begin() + cnt);
 					particles.erase(particles.begin(), particles.begin() + cnt);
 					totalParticles -= cnt;
@@ -1893,25 +1866,24 @@ namespace zle
 			}
 			else
 			{
-				for (int i = 0; i < particles.size(); i++)
+				for (auto& particle : particles)
 				{
-					if (!particles[i].inUse)
+					if (!particle.inUse)
 						continue;
-					Particle& p = particles[i];
-					if (p.lifeTime.asSeconds() <= 0)
+					if (particle.lifeTime.asSeconds() <= 0)
 					{
-						createEvent(ParticleSystemEvent::Type::OnDeath, p);
-						p.currentColor = sf::Color::Transparent;
-						p.Update();
+						createEvent(ParticleSystemEvent::Type::OnDeath, particle);
+						particle.currentColor = sf::Color::Transparent;
+						particle.Update();
 						totalParticles--;
 						if (totalParticles < 0)
 							totalParticles = 0;
-						p.inUse = 0;
+						particle.inUse = false;
 					}
 				}
 			}
 			//update
-			for (int i = 0; i < particles.size(); i++)
+			for (std::int32_t i = 0; i < particles.size(); i++)
 			{
 				if (!particles[i].inUse)
 					continue;
@@ -1921,7 +1893,7 @@ namespace zle
 				p.setPosition(p.offset);
 
 				if (!randomStartRotation)
-					p.setRotation(getParam(p.totalLifeTime, p.lifeTime, startRotation, endRotation));
+					p.setRotation(sf::degrees(getParam(p.totalLifeTime, p.lifeTime, startRotation, endRotation)));
 				p.setScale(sf::Vector2f(1, 1) * getParam(p.totalLifeTime, p.lifeTime, p.startSize, p.endSize));
 
 				float zeroToOne = std::min((p.totalLifeTime.asSeconds() - p.lifeTime.asSeconds()) / p.totalLifeTime.asSeconds(), 1.f);
@@ -1944,7 +1916,7 @@ namespace zle
 				}
 				createEvent(ParticleSystemEvent::Type::OnUpdate, p);
 			}
-			for (int i = 0; i < particles.size(); i++)
+			for (std::int32_t i = 0; i < particles.size(); i++)
 			{
 				if (!particles[i].inUse)
 					continue;
@@ -1952,7 +1924,7 @@ namespace zle
 				p.Update();
 			}
 
-			if (arr.size() > 0 && sf::VertexBuffer::isAvailable())
+			if (!arr.empty() && sf::VertexBuffer::isAvailable())
 			{
 				if (buff.getVertexCount() != arr.size())
 					buff.create(arr.size());
@@ -1961,17 +1933,17 @@ namespace zle
 			updateTime = clock.getElapsedTime();
 		}
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
 			states.texture = texture;
-			if (arr.size() != 0)
+			if (!arr.empty())
 			{
 				if (sf::VertexBuffer::isAvailable())
 					target.draw(buff, states);
 				else
 				{
-					if (type == ParticleType::QuadsTriangles)
+					if (type == ParticleType::Quads)
 						target.draw(&arr[0], arr.size(), sf::PrimitiveType::Triangles, states);
 					else
 						target.draw(&arr[0], arr.size(), static_cast<sf::PrimitiveType>(type), states);
@@ -1980,8 +1952,9 @@ namespace zle
 			}
 		}
 	};
-	class VertexObject : public sf::Transformable, public sf::Drawable
+	class VertexObject final : public sf::Transformable, public sf::Drawable
 	{
+
 		sf::VertexArray arr;
 		sf::VertexBuffer buff;
 		bool useBuffer;
@@ -1996,14 +1969,16 @@ namespace zle
 			texture = nullptr;
 			useBuffer = sf::VertexBuffer::isAvailable();
 			if (sf::VertexBuffer::isAvailable())
-				buff.setUsage(sf::VertexBuffer::Dynamic);
+				buff.setUsage(sf::VertexBuffer::Usage::Dynamic);
 		}
+
+
 
 		/// <summary>
 		/// Uses faster GPU memory for storing vertices.
 		/// </summary>
 		/// <param name="state">Whether or not to use GPU memory</param>
-		void UseBuffer(bool state)
+		void UseBuffer(const bool state)
 		{
 			useBuffer = state;
 		}
@@ -2012,7 +1987,7 @@ namespace zle
 		/// Checks if GPU memory is used for storing vertices.
 		/// </summary>
 		/// <returns>True if uses GPU memory</returns>
-		const bool& isUsingBuffer() const
+		bool isUsingBuffer() const
 		{
 			return useBuffer;
 		}
@@ -2063,9 +2038,33 @@ namespace zle
 		/// Resizes the vertex array.
 		/// </summary>
 		/// <param name="vertexCount">Number of vertices</param>
-		void resize(unsigned int vertexCount)
+		void resize(std::int32_t vertexCount)
 		{
 			arr.resize(vertexCount);
+		}
+
+		/// <summary>
+		/// Inserts a vertex at position in the vertex array.
+		/// </summary>
+		/// <param name="position">Index in the array where to insert</param>
+		/// <param name="vertex">Vertex data to insert</param>
+		void insert(std::int32_t position, const sf::Vertex& vertex)
+		{
+			resize(getVertexCount() + 1);
+			for (int32_t i = getVertexCount() - 2; i >= position; i--)
+				arr[i + 1] = arr[i];
+			arr[position] = vertex;
+		}
+
+		/// <summary>
+		/// Erases a vertex at position in the vertex array.
+		/// </summary>
+		/// <param name="position">Index in the array where to erase</param>
+		void erase(std::int32_t position)
+		{
+			for (int32_t i = position; i < getVertexCount() - 1; i++)
+				arr[i] = arr[i + 1];
+			resize(getVertexCount() - 1);
 		}
 
 		/// <summary>
@@ -2082,7 +2081,7 @@ namespace zle
 		/// Note: Quads are not supported on mobile platforms.
 		/// </summary>
 		/// <param name="type">Primitive type to use</param>
-		void setPrimitiveType(sf::PrimitiveType type)
+		void setPrimitiveType(const sf::PrimitiveType type)
 		{
 			arr.setPrimitiveType(type);
 			if (useBuffer && sf::VertexBuffer::isAvailable())
@@ -2111,23 +2110,23 @@ namespace zle
 		/// Returns how many vertices are currently in the array.
 		/// </summary>
 		/// <returns>Number of vertices</returns>
-		unsigned int getVertexCount() const
+		std::int32_t getVertexCount() const
 		{
 			return arr.getVertexCount();
 		}
 
 		/// <summary>
-		/// Returns a refrence to a vertex in the array.
+		/// Returns a reference to a vertex in the array.
 		/// </summary>
 		/// <returns>Reference to the target vertex</returns>
 		/// <param name="index">Index of the vertex</param>
-		sf::Vertex& operator[] (unsigned int index)
+		sf::Vertex& operator[] (std::int32_t index)
 		{
 			return arr[index];
 		}
 
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
 			states.texture = texture;
@@ -2140,30 +2139,25 @@ namespace zle
 	};
 	class Camera : public sf::View
 	{
+
 		float textureMultiplier = 1;
 	public:
 
 		/// <summary>
 		/// Default constructor for the camera.
 		/// </summary>
-		Camera()
-		{
-
-		}
+		Camera() = default;
 
 		/// <summary>
 		/// Default deconstructor for the camera.
 		/// </summary>
-		~Camera()
-		{
-
-		}
+		~Camera() = default;
 
 		/// <summary>
 		/// Specifies what number is multiplied to the final texture render resolution. Used by ZLE internally!
 		/// </summary>
-		/// <param name="vertex">Vertex data to add</param>
-		void setTextureMultiplier(float textureMultiplier)
+		/// <param name="textureMultiplier">Multiplication number</param>
+		void setTextureMultiplier(const float textureMultiplier)
 		{
 			this->textureMultiplier = textureMultiplier;
 		}
@@ -2177,17 +2171,18 @@ namespace zle
 			return textureMultiplier;
 		}
 	};
-	class PointLight : public sf::Transformable, public sf::Drawable
+	class PointLight final : public sf::Transformable, public sf::Drawable
 	{
+
 		const sf::Vector2f points[4] = {sf::Vector2f(-1, -1), sf::Vector2f(1, -1), sf::Vector2f(1, 1), sf::Vector2f(-1, 1)};
 		float intensity = 0.6f;
 		sf::Color color = sf::Color::White;
-		sf::Uint16 resolution = 512U;
+		std::uint16_t resolution = 512U;
 		float radius = 50.f;
 	public:
 		class LightTextures
 		{
-			std::unordered_map<sf::Uint16, sf::Texture> textures;
+			std::unordered_map<std::uint16_t, sf::Texture> textures;
 
 			static LightTextures& get()
 			{
@@ -2195,30 +2190,27 @@ namespace zle
 				return t;
 			}
 		public:
-			static const sf::Texture& getTexture(const sf::Uint16 resolution)
+			static const sf::Texture& getTexture(const std::uint16_t resolution)
 			{
 				if (get().textures.find(resolution) == get().textures.end())
 				{
 					sf::Image tex;
-					tex.create(resolution, resolution, sf::Color::Transparent);
-					for (int i = 0; i < resolution; i++)
-						for (int j = 0; j < resolution; j++)
+					tex.resize(sf::Vector2u(resolution, resolution), sf::Color::Transparent);
+					for (std::int32_t i = 0; i < resolution; i++)
+						for (std::int32_t j = 0; j < resolution; j++)
 						{
-							sf::Vector2f center = sf::Vector2f(resolution / 2.f, resolution / 2.f);
-							float bright = pow((i + 0.5f - center.x) * (i + 0.5f - center.x) + 
-								(j + 0.5f - center.y) * (j + 0.5f - center.y), 1 / (2.f * 2.f)) / pow(resolution / 2.f, 1 / 2.f);
-							tex.setPixel(i, j, sf::Color(255, 255, 255, std::max(0.f, 1 - bright) * 255.f));
+							const sf::Vector2f center = sf::Vector2f(resolution / 2.f, resolution / 2.f);
+							const float bright = powf((i + 0.5f - center.x) * (i + 0.5f - center.x) +
+								(j + 0.5f - center.y) * (j + 0.5f - center.y), 1 / (2.f * 2.f)) / powf(resolution / 2.f, 1 / 2.f);
+							tex.setPixel(sf::Vector2u(i, j), sf::Color(255, 255, 255, std::max(0.f, 1 - bright) * 255.f));
 						}
 					get().textures[resolution].loadFromImage(tex);
 				}
 				return get().textures.at(resolution);
 			}
 		};
-		
-		PointLight()
-		{
 
-		}
+		PointLight() = default;
 
 		float getIntensity() const
 		{
@@ -2230,7 +2222,7 @@ namespace zle
 			return color;
 		}
 
-		sf::Uint16 getResolution() const
+		std::uint16_t getResolution() const
 		{
 			return resolution;
 		}
@@ -2240,52 +2232,53 @@ namespace zle
 			return radius;
 		}
 
-		void setIntensity(float intensity)
+		void setIntensity(const float intensity)
 		{
 			this->intensity = intensity;
 		}
 
-		void setColor(const sf::Color& color)
+		void setColor(const sf::Color color)
 		{
 			this->color = color;
 		}
 
-		void setResolution(sf::Uint16 resolution)
+		void setResolution(const std::uint16_t resolution)
 		{
 			this->resolution = resolution;
 		}
 
-		void setRadius(float radius)
+		void setRadius(const float radius)
 		{
 			this->radius = radius;
 		}
 
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
 			states.texture = &LightTextures::getTexture(resolution);
-			sf::Vertex arr[4] = {
-				sf::Vertex(points[0] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 0)),
-				sf::Vertex(points[1] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 0)),
-				sf::Vertex(points[3] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, resolution)),
-				sf::Vertex(points[2] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, resolution))
+			const sf::Vertex arr[4] = {
+				{points[0] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 0)},
+				{points[1] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 0)},
+				{points[3] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, resolution)},
+				{points[2] * radius, sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, resolution)}
 			};
-			target.draw(&arr[0], 4, sf::TriangleStrip, states);
+			target.draw(&arr[0], 4, sf::PrimitiveType::TriangleStrip, states);
 		}
 	};
-	class DirectionalLight : public sf::Transformable, public sf::Drawable
+	class DirectionalLight final : public sf::Transformable, public sf::Drawable
 	{
+
 		const sf::Vector2f points[4] = { sf::Vector2f(0, -0.5), sf::Vector2f(1, -0.5), sf::Vector2f(1, 0.5), sf::Vector2f(0, 0.5) };
 		float intensity = 0.6f;
 		sf::Color color = sf::Color::White;
-		sf::Uint16 resolution = 512U;
+		std::uint16_t resolution = 512U;
 		sf::Vector2f size = sf::Vector2f(50, 50);
 
 	public:
 		class LightTextures
 		{
-			std::unordered_map<sf::Uint16, sf::Texture> textures;
+			std::unordered_map<std::uint16_t, sf::Texture> textures;
 
 			static LightTextures& get()
 			{
@@ -2293,18 +2286,18 @@ namespace zle
 				return t;
 			}
 		public:
-			static const sf::Texture& getTexture(const sf::Uint16 resolution)
+			static const sf::Texture& getTexture(const std::uint16_t resolution)
 			{
 				if (get().textures.find(resolution) == get().textures.end())
 				{
 					sf::Image tex;
-					tex.create(resolution, 1, sf::Color::Transparent);
-					for (int i = 0; i < resolution; i++)
+					tex.resize(sf::Vector2u(resolution, 1), sf::Color::Transparent);
+					for (std::int32_t i = 0; i < resolution; i++)
 					{
-						sf::Vector2f center = sf::Vector2f(0.5, 0.5);
-						float bright = pow((i + 0.5f - center.x) * (i + 0.5f - center.x) +
-							(0.5f - center.y) * (0.5f - center.y), 1 / (2.f * 2.f)) / pow(resolution, 1 / 2.f);
-						tex.setPixel(i, 0, sf::Color(255, 255, 255, std::max(0.f, 1 - bright) * 255.f));
+						const sf::Vector2f center = sf::Vector2f(0.5, 0.5);
+						const float bright = powf((i + 0.5f - center.x) * (i + 0.5f - center.x) +
+							(0.5f - center.y) * (0.5f - center.y), 1 / (2.f * 2.f)) / powf(resolution, 1 / 2.f);
+						tex.setPixel(sf::Vector2u(i, 0), sf::Color(255, 255, 255, std::max(0.f, 1 - bright) * 255.f));
 					}
 					get().textures[resolution].loadFromImage(tex);
 				}
@@ -2312,10 +2305,7 @@ namespace zle
 			}
 		};
 
-		DirectionalLight()
-		{
-
-		}
+		DirectionalLight() = default;
 
 		float getIntensity() const
 		{
@@ -2327,53 +2317,54 @@ namespace zle
 			return color;
 		}
 
-		sf::Uint16 getResolution() const
+		std::uint16_t getResolution() const
 		{
 			return resolution;
 		}
 
-		const sf::Vector2f& getSize() const
+		sf::Vector2f getSize() const
 		{
 			return size;
 		}
 
-		void setIntensity(float intensity)
+		void setIntensity(const float intensity)
 		{
 			this->intensity = intensity;
 		}
 
-		void setColor(const sf::Color& color)
+		void setColor(const sf::Color color)
 		{
 			this->color = color;
 		}
 
-		void setResolution(sf::Uint16 resolution)
+		void setResolution(const std::uint16_t resolution)
 		{
 			this->resolution = resolution;
 		}
 
-		void setSize(const sf::Vector2f& size)
+		void setSize(const sf::Vector2f size)
 		{
 			this->size = size;
 		}
 
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
 			states.texture = &LightTextures::getTexture(resolution);
-			sf::Vertex arr[4] = {
-				sf::Vertex(sf::Vector2f(points[0].x * size.x, points[0].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 0)),
-				sf::Vertex(sf::Vector2f(points[1].x * size.x, points[1].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 0)),
-				sf::Vertex(sf::Vector2f(points[3].x * size.x, points[3].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 1)),
-				sf::Vertex(sf::Vector2f(points[2].x * size.x, points[2].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 1))
+			const sf::Vertex arr[4] = {
+				{sf::Vector2f(points[0].x * size.x, points[0].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 0)},
+				{sf::Vector2f(points[1].x * size.x, points[1].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 0)},
+				{sf::Vector2f(points[3].x * size.x, points[3].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(0, 1)},
+				{sf::Vector2f(points[2].x * size.x, points[2].y * size.y), sf::Color(color.r, color.g, color.b, intensity * 255.f), sf::Vector2f(resolution, 1)}
 			};
-			target.draw(&arr[0], 4, sf::TriangleStrip, states);
+			target.draw(&arr[0], 4, sf::PrimitiveType::TriangleStrip, states);
 		}
 	};
 
-	struct Hitbox : public sf::Drawable
+	struct Hitbox final : public sf::Drawable
 	{
+
 		struct HitLine
 		{
 			sf::Vector2f start;
@@ -2385,12 +2376,12 @@ namespace zle
 		};
 		std::vector<HitLine> lines;
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
-			for (int i = 0; i < lines.size(); i++)
+			for (const auto line : lines)
 			{
-				sf::Vertex v[2] = { sf::Vertex(lines[i].start, sf::Color::Cyan), sf::Vertex(lines[i].end, sf::Color::Cyan) };
-				target.draw(v, 2, sf::Lines, states);
+				const sf::Vertex v[2] = { {line.start, sf::Color::Cyan}, {line.end, sf::Color::Cyan} };
+				target.draw(v, 2, sf::PrimitiveType::Lines, states);
 			}
 		}
 	};
@@ -2414,7 +2405,7 @@ namespace zle
 	class Level : public sf::Drawable, public sf::Transformable
 	{
 	public:
-		struct Uniforms
+		struct Uniforms final
 		{
 			enum class DataTypes
 			{
@@ -2431,22 +2422,22 @@ namespace zle
 			};
 			std::vector<DataTypes> types;
 			std::vector<std::string> uniformNames;
-			unsigned int byteSize;
+			std::uint32_t byteSize;
 
-			Uniforms() 
+			Uniforms()
 				: byteSize(0)
 			{
 
 			}
 
 		};
-		struct RenderStateObject
+		struct AssetObject final
 		{
 		private:
 			friend class Level;
 			std::unique_ptr<sf::Texture> texture;
 			std::unique_ptr<sf::Font> font;
-			std::string locationData;
+			std::filesystem::path locationData;
 			std::unique_ptr<Uniforms> uniforms;
 			ObjectType type;
 
@@ -2456,12 +2447,15 @@ namespace zle
 			/// <summary>
 			/// Default constructor for a render state object.
 			/// </summary>
-			RenderStateObject()
+			AssetObject()
 			{
 				type = ObjectType::None;
+				texture = nullptr;
+				font = nullptr;
+				uniforms = nullptr;
 			}
 
-			~RenderStateObject() {}
+			~AssetObject() = default;
 
 			/// <summary>
 			/// Allocates memory for a texture.
@@ -2471,10 +2465,10 @@ namespace zle
 			bool UseTexture()
 			{
 				if (texture || uniforms || font)
-					return 0;
+					return false;
 				texture = std::make_unique<sf::Texture>();
 				type = ObjectType::Texture;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2485,10 +2479,10 @@ namespace zle
 			bool UseFont()
 			{
 				if (texture || uniforms || font)
-					return 0;
+					return false;
 				font = std::make_unique<sf::Font>();
 				type = ObjectType::Font;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2499,9 +2493,9 @@ namespace zle
 			bool UseUniforms()
 			{
 				if (texture || uniforms || font)
-					return 0;
+					return false;
 				uniforms = std::make_unique<Uniforms>();
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2553,7 +2547,7 @@ namespace zle
 			/// Gets texture/shader location used
 			/// </summary>
 			/// <returns>Pointer to the texture used or nullptr if none is used</returns>
-			const std::string& getLocation() const
+			const std::filesystem::path& getLocation() const
 			{
 				return locationData;
 			}
@@ -2565,12 +2559,12 @@ namespace zle
 			/// location is the file the shader was loaded from.
 			/// </summary>
 			/// <param name="location">String representing location</param>
-			void setLocation(const std::string& location)
+			void setLocation(const std::filesystem::path& location)
 			{
 				this->locationData = location;
 			}
 		};
-		struct Object : public Drawable
+		struct Object final : public Drawable
 		{
 		private:
 			friend class Level;
@@ -2578,27 +2572,28 @@ namespace zle
 			std::unique_ptr<TileMap> tilemap;
 			std::unique_ptr<ParticleSystem> particleSystem;
 			std::unique_ptr<sf::Text> text;
-			std::unique_ptr<VertexObject> vObject;
+			std::unique_ptr<VertexObject> vertexObject;
 			std::unique_ptr<Camera> camera;
 			std::unique_ptr<PointLight> pointLight;
 			std::unique_ptr<DirectionalLight> directionalLight;
 			std::unique_ptr<Hitbox> hitbox;
-			const sf::Texture* texture;
-			const sf::Font* font;
+			Transformable* transformable;
+			const AssetObject* texture;
+			const AssetObject* font;
 			mutable std::unique_ptr<sf::Shader> shader;
-			mutable std::vector<unsigned char> uniformFData;
-			mutable std::vector<unsigned char> uniformVData;
+			mutable std::vector<std::uint8_t> uniformFData;
+			mutable std::vector<std::uint8_t> uniformVData;
 			ObjectType type;
-			sf::Int8 drawingZOrder;
-			bool visible = 1;
+			std::int8_t drawingZOrder;
+			bool visible = true;
 			sf::BlendMode blendMode;
-			RenderStateObject* useVShader;
-			RenderStateObject* useFShader;
-			sf::Color color;
-			
-			bool anyUsed()
+			AssetObject* vertexShader;
+			AssetObject* fragmentShader;
+			sf::Glsl::Vec4 color;
+
+			bool anyUsed() const
 			{
-				return tilemap || sprite || particleSystem || text || vObject || camera || pointLight || directionalLight;
+				return tilemap || sprite || particleSystem || text || vertexObject || camera || pointLight || directionalLight;
 			}
 		public:
 			/// <summary>
@@ -2611,33 +2606,76 @@ namespace zle
 				tilemap = nullptr;
 				particleSystem = nullptr;
 				text = nullptr;
-				useVShader = nullptr;
-				useFShader = nullptr;
+				vertexShader = nullptr;
+				fragmentShader = nullptr;
 				texture = nullptr;
 				font = nullptr;
-				vObject = nullptr;
+				vertexObject = nullptr;
 				camera = nullptr;
 				pointLight = nullptr;
 				directionalLight = nullptr;
 				hitbox = nullptr;
+				transformable = nullptr;
 				blendMode = sf::BlendAlpha;
 				type = ObjectType::None;
 			}
 
-			~Object() {}
+			~Object() override = default;
+
+			/// <summary>
+			/// Deallocates memory that was allocated with Use***.
+			/// </summary>
+			void Reset()
+			{
+				if (!anyUsed())
+					return;
+				switch (type)
+				{
+				case ObjectType::TileMap:
+					tilemap.reset();
+					break;
+				case ObjectType::Sprite:
+					sprite.reset();
+					break;
+				case ObjectType::ParticleSystem:
+					particleSystem.reset();
+					break;
+				case ObjectType::Text:
+					text.reset();
+					break;
+				case ObjectType::VertexObject:
+					vertexObject.reset();
+					break;
+				case ObjectType::Camera:
+					camera.reset();
+					break;
+				case ObjectType::PointLight:
+					pointLight.reset();
+					break;
+				case ObjectType::DirectionalLight:
+					directionalLight.reset();
+					break;
+				default:
+					break;
+				}
+				transformable = nullptr;
+				type = ObjectType::None;
+			}
 
 			/// <summary>
 			/// Allocates memory for a sprite.
 			/// If this succeeds, from now on a sprite is used.
 			/// </summary>
 			/// <returns>True on success, false on fail</returns>
-			bool UseSprite()
+			bool UseSprite(const AssetObject& texture)
 			{
 				if (anyUsed())
-					return 0;
-				sprite = std::make_unique<sf::Sprite>();
+					return false;
+				sprite = std::make_unique<sf::Sprite>(*texture.getTexture());
+				setTexture(&texture);
+				transformable = sprite.get();
 				type = ObjectType::Sprite;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2645,13 +2683,15 @@ namespace zle
 			/// If this succeeds, from now on a tilemap is used.
 			/// </summary>
 			/// <returns>True on success, false on fail</returns>
-			bool UseTileMap()
+			bool UseTileMap(const AssetObject& texture)
 			{
 				if (anyUsed())
-					return 0;
-				tilemap = std::make_unique<TileMap>();
+					return false;
+				tilemap = std::make_unique<TileMap>(*texture.getTexture());
+				setTexture(&texture);
+				transformable = tilemap.get();
 				type = ObjectType::TileMap;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2662,10 +2702,11 @@ namespace zle
 			bool UseParticleSystem()
 			{
 				if (anyUsed())
-					return 0;
+					return false;
 				particleSystem = std::make_unique<ParticleSystem>();
+				transformable = particleSystem.get();
 				type = ObjectType::ParticleSystem;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2673,13 +2714,14 @@ namespace zle
 			/// If this succeeds, from now on a text object is used.
 			/// </summary>
 			/// <returns>True on success, false on fail</returns>
-			bool UseText()
+			bool UseText(const AssetObject& font)
 			{
 				if (anyUsed())
-					return 0;
-				text = std::make_unique<sf::Text>();
+					return false;
+				text = std::make_unique<sf::Text>(*font.getFont());
+				transformable = text.get();
 				type = ObjectType::Text;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2690,10 +2732,12 @@ namespace zle
 			bool UseVertexObject()
 			{
 				if (anyUsed())
-					return 0;
-				vObject = std::make_unique<VertexObject>();
+					return false;
+				vertexObject = std::make_unique<VertexObject>();
+				vertexObject->resize(1);
+				transformable = vertexObject.get();
 				type = ObjectType::VertexObject;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2704,10 +2748,10 @@ namespace zle
 			bool UseCamera()
 			{
 				if (anyUsed())
-					return 0;
+					return false;
 				camera = std::make_unique<Camera>();
 				type = ObjectType::Camera;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2718,10 +2762,11 @@ namespace zle
 			bool UsePointLight()
 			{
 				if (anyUsed())
-					return 0;
+					return false;
 				pointLight = std::make_unique<PointLight>();
+				transformable = pointLight.get();
 				type = ObjectType::PointLight;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2732,10 +2777,11 @@ namespace zle
 			bool UseDirectionalLight()
 			{
 				if (anyUsed())
-					return 0;
+					return false;
 				directionalLight = std::make_unique<DirectionalLight>();
+				transformable = directionalLight.get();
 				type = ObjectType::DirectionalLight;
-				return 1;
+				return true;
 			}
 
 			/// <summary>
@@ -2769,8 +2815,8 @@ namespace zle
 					return particleSystem.get();
 				if (text)
 					return text.get();
-				if (vObject)
-					return vObject.get();
+				if (vertexObject)
+					return vertexObject.get();
 				if (camera)
 					return camera.get();
 				if (pointLight)
@@ -2784,7 +2830,7 @@ namespace zle
 			/// Gets the drawing Z layer.
 			/// </summary>
 			/// <returns>Const reference to the layer used</returns>
-			const sf::Int8& getDrawingZLayer() const
+			std::int8_t getDrawingZLayer() const
 			{
 				return drawingZOrder;
 			}
@@ -2793,7 +2839,7 @@ namespace zle
 			/// Checks if this object is drawn to the screen.
 			/// </summary>
 			/// <returns>Reference to the visibility variable</returns>
-			const bool& isVisible() const
+			bool isVisible() const
 			{
 				return visible;
 			}
@@ -2802,7 +2848,7 @@ namespace zle
 			/// Returns the object type.
 			/// </summary>
 			/// <returns>Reference to object type</returns>
-			const ObjectType& getObjectType() const
+			ObjectType getObjectType() const
 			{
 				return type;
 			}
@@ -2811,7 +2857,7 @@ namespace zle
 			/// Gets the blend mode used for this object.
 			/// </summary>
 			/// <returns>Reference to blend mode</returns>
-			const sf::BlendMode& getBlendMode() const
+			sf::BlendMode getBlendMode() const
 			{
 				return blendMode;
 			}
@@ -2820,7 +2866,7 @@ namespace zle
 			/// Gets the texture used for this object.
 			/// </summary>
 			/// <returns>Pointer to the texture used or nullptr if none is used</returns>
-			const sf::Texture* getTexture() const
+			const AssetObject* getTexture() const
 			{
 				return texture;
 			}
@@ -2829,7 +2875,7 @@ namespace zle
 			/// Gets the font used for this object.
 			/// </summary>
 			/// <returns>Pointer to the font used or nullptr if none is used</returns>
-			const sf::Font* getFont() const
+			const AssetObject* getFont() const
 			{
 				return font;
 			}
@@ -2849,21 +2895,7 @@ namespace zle
 			/// <returns>Reference to the transformable</returns>
 			Transformable* getTransformable() const
 			{
-				if (tilemap)
-					return tilemap.get();
-				if (sprite)
-					return sprite.get();
-				if (particleSystem)
-					return particleSystem.get();
-				if (text)
-					return text.get();
-				if (vObject)
-					return vObject.get();
-				if (pointLight)
-					return pointLight.get();
-				if (directionalLight)
-					return directionalLight.get();
-				return nullptr;
+				return transformable;
 			}
 
 			/// <summary>
@@ -2916,9 +2948,9 @@ namespace zle
 			/// <returns>Pointer to the vertex object</returns>
 			VertexObject* getVertexObject() const
 			{
-				if (!vObject)
+				if (!vertexObject)
 					sf::err() << "Object not a vertex object!" << std::endl;
-				return vObject.get();
+				return vertexObject.get();
 			}
 
 			/// <summary>
@@ -2967,21 +2999,29 @@ namespace zle
 			/// Gets the color that is multiplied to the object.
 			/// </summary>
 			/// <returns>Reference to the color</returns>
-			const sf::Color& getColor() const
+			sf::Color getColor() const
+			{
+				return sf::Color(color.x * 255.f, color.y * 255.f, color.z * 255.f, color.w * 255.f);
+			}
+			/// <summary>
+			/// Gets the color that is multiplied to the object.
+			/// </summary>
+			/// <returns>Reference to the color</returns>
+			const sf::Glsl::Vec4& getColorRaw() const
 			{
 				return color;
 			}
 
 			/// <summary>
 			/// Sets the drawing layer. In ZLE this is a number between
-			/// -128 and 127. The drawing layer specifies in which order
+			/// -120 and 120. The drawing layer specifies in which order
 			/// this object will be drawn compared to other objects.
 			/// If the drawing layer of this object is higher than some
 			/// other object, then that other object will be drawn below
 			/// this object.
 			/// </summary>
 			/// <param name="drawingLayer">Number that represents the drawing layer</param>
-			void setDrawingLayer(sf::Int8 drawingLayer)
+			void setDrawingLayer(const std::int8_t drawingLayer)
 			{
 				drawingZOrder = drawingLayer;
 			}
@@ -2993,7 +3033,7 @@ namespace zle
 			/// updating it which might cause problems with events.
 			/// </summary>
 			/// <param name="visible">Specifies if this object should be visible</param>
-			void setVisible(bool visible)
+			void setVisible(const bool visible)
 			{
 				this->visible = visible;
 			}
@@ -3011,7 +3051,7 @@ namespace zle
 			/// Sets the texture.
 			/// </summary>
 			/// <param name="texture">The texture to use</param>
-			void setTexture(const sf::Texture* texture)
+			void setTexture(const AssetObject* texture)
 			{
 				this->texture = texture;
 			}
@@ -3020,7 +3060,7 @@ namespace zle
 			/// Sets the font.
 			/// </summary>
 			/// <param name="font">The font to use</param>
-			void setFont(const sf::Font* font)
+			void setFont(const AssetObject* font)
 			{
 				this->font = font;
 			}
@@ -3030,12 +3070,14 @@ namespace zle
 			/// color of this object.
 			/// </summary>
 			/// <param name="color">The color to use</param>
-			void setColor(const sf::Color& color)
+			void setColor(const sf::Color color)
 			{
 				this->color = color;
 			}
+
+
 		private:
-			virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+			void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 			{
 				if (!visible)
 					return;
@@ -3046,9 +3088,9 @@ namespace zle
 				{
 					states.shader = shader.get();
 					if (sprite)
-						shader->setUniform("u_mvp", (sf::Glsl::Mat4)target.getView().getTransform().getMatrix());
+						shader->setUniform("u_mvp", static_cast<sf::Glsl::Mat4>(target.getView().getTransform().getMatrix()));
 					else
-						shader->setUniform("u_mvp", (sf::Glsl::Mat4)(target.getView().getTransform() * getTransformable()->getTransform()).getMatrix());
+						shader->setUniform("u_mvp", static_cast<sf::Glsl::Mat4>((target.getView().getTransform() * getTransformable()->getTransform()).getMatrix()));
 				}
 				if (sprite)
 					target.draw(*sprite, states);
@@ -3058,8 +3100,8 @@ namespace zle
 					target.draw(*particleSystem, states);
 				else if (text)
 					target.draw(*text, states);
-				else if (vObject)
-					target.draw(*vObject, states);
+				else if (vertexObject)
+					target.draw(*vertexObject, states);
 				else if (pointLight)
 					target.draw(*pointLight, states);
 				else if (directionalLight)
@@ -3071,19 +3113,19 @@ namespace zle
 		template<typename T>
 		static void Save(std::string& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s += (reinterpret_cast<char*>(&var))[i];
 		}
 		template<typename T>
 		static void Save(std::ofstream& s, T var)
 		{
-			for (int i = 0; i < sizeof(T); i++)
+			for (std::int32_t i = 0; i < sizeof(T); i++)
 				s << (reinterpret_cast<char*>(&var))[i];
 		}
 		static void SaveStr(std::ofstream& s, const std::string& var)
 		{
-			sf::Uint32 size = var.size();
-			for (int i = 0; i < sizeof(sf::Uint32); i++)
+			std::uint32_t size = var.size();
+			for (std::int32_t i = 0; i < sizeof(std::uint32_t); i++)
 				s << (reinterpret_cast<char*>(&size))[i];
 			s << var;
 		}
@@ -3094,8 +3136,8 @@ namespace zle
 		}
 		static void LoadStr(sf::InputStream& input, std::string& data)
 		{
-			sf::Uint32 size;
-			input.read(&size, sizeof(sf::Uint32));
+			std::uint32_t size;
+			input.read(&size, sizeof(std::uint32_t));
 			data.resize(size);
 			input.read(&data[0], size);
 		}
@@ -3103,7 +3145,7 @@ namespace zle
 		{
 			char x;
 			data.clear();
-			while (1)
+			while (true)
 			{
 				if (input.read(&x, 1) == -1)
 					break;
@@ -3115,22 +3157,60 @@ namespace zle
 			}
 		}
 		std::map<std::string, Object> objects;
-		std::map<std::string, RenderStateObject> texture_objects;
+		std::map<std::filesystem::path, AssetObject> assets;
 
 	public:
+
 
 		/// <summary>
 		/// Default constructor for a ZLE level.
 		/// </summary>
-		Level() {}
+		Level() = default;
 
-		~Level() {}
+		~Level() override = default;
+
+
+
+		static const AssetObject* getMissingTexture(const sf::Texture* setMissingTexture = nullptr)
+		{
+			static auto missingTexture = std::make_unique<AssetObject>();
+			if (setMissingTexture)
+			{
+				missingTexture->UseTexture();
+				*missingTexture->getTexture() = *setMissingTexture;
+			}
+			else if (!missingTexture->texture)
+			{
+				missingTexture->UseTexture();
+				sf::Image missing;
+				missing.resize(sf::Vector2u(16, 16), sf::Color::Black);
+				for (std::int32_t i = 0; i < missing.getSize().x / 2; i++)
+					for (std::int32_t j = 0; j < missing.getSize().y / 2; j++)
+					{
+						missing.setPixel(sf::Vector2u(i, j), sf::Color::Magenta);
+						missing.setPixel(sf::Vector2u(missing.getSize().x / 2 + i, missing.getSize().y / 2 + j), sf::Color::Magenta);
+					}
+				missingTexture->getTexture()->loadFromImage(missing);
+				missingTexture->getTexture()->setRepeated(true);
+			}
+			return missingTexture.get();
+		}
+		static const AssetObject* getMissingFont(const sf::Font* setMissingFont = nullptr)
+		{
+			static auto missingFont = std::make_unique<AssetObject>();
+			if (setMissingFont)
+			{
+				missingFont->UseFont();
+				*missingFont->getFont() = *setMissingFont;
+			}
+			return missingFont.get();
+		}
 
 		/// <summary>
 		/// Get a number of render state objects in this level.
 		/// </summary>
 		/// <returns>Total number of render state objects</returns>
-		const unsigned int getLevelObjectCount() const
+		std::uint32_t getObjectCount() const
 		{
 			return objects.size();
 		}
@@ -3142,7 +3222,7 @@ namespace zle
 		/// </summary>
 		/// <param name="name">Name of the render state object to return</param>
 		/// <returns>Reference to a render state object</returns>
-		Object& getLevelObject(const std::string& name)
+		Object& getObject(const std::string& name)
 		{
 			return objects.at(name);
 		}
@@ -3161,20 +3241,20 @@ namespace zle
 		/// Get a number of render state objects in this level.
 		/// </summary>
 		/// <returns>Total number of render state objects</returns>
-		const unsigned int getRenderStateObjectCount() const
+		std::uint32_t getAssetCount() const
 		{
-			return texture_objects.size();
+			return assets.size();
 		}
 
 		/// <summary>
-		/// Get a reference to a render state object which contains a texture
+		/// Get a reference to an asset object which contains a texture
 		/// or shader uniforms.
 		/// </summary>
 		/// <param name="name">Name of the render state object to return</param>
 		/// <returns>Reference to a render state object</returns>
-		RenderStateObject& getRenderStateObject(const std::string& name)
+		AssetObject& getAsset(const std::filesystem::path& name)
 		{
-			return texture_objects.at(name);
+			return assets.at(name);
 		}
 
 		/// <summary>
@@ -3182,9 +3262,9 @@ namespace zle
 		/// and shaders.
 		/// </summary>
 		/// <returns>Read only reference to render state objects</returns>
-		const std::map<std::string, RenderStateObject>& getRenderStateMap() const
+		const std::map<std::filesystem::path, AssetObject>& getAssetMap() const
 		{
-			return texture_objects;
+			return assets;
 		}
 
 		/// <summary>
@@ -3199,9 +3279,9 @@ namespace zle
 		bool loadFromFile(const std::filesystem::path& fileName, const std::filesystem::path& assetFolder = "")
 		{
 			sf::FileInputStream stream;
-			if (stream.open(fileName.string()))
+			if (stream.open(fileName))
 				return loadFromStream(stream, assetFolder);
-			return 0;
+			return false;
 		}
 
 		/// <summary>
@@ -3215,27 +3295,30 @@ namespace zle
 		/// <returns>True on success, false otherwise</returns>
 		bool loadFromStream(sf::InputStream& stream, const std::filesystem::path& assetFolder = "")
 		{
-			sf::BlendMode blendModes[4] = { sf::BlendMode(sf::BlendMode::One, sf::BlendMode::Zero),
-			sf::BlendMode(sf::BlendMode::SrcAlpha, sf::BlendMode::One, sf::BlendMode::Add, sf::BlendMode::One, sf::BlendMode::One, sf::BlendMode::Add),
-			sf::BlendMode(sf::BlendMode::SrcAlpha, sf::BlendMode::OneMinusSrcAlpha, sf::BlendMode::Add, sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha, sf::BlendMode::Add),
-			sf::BlendMode(sf::BlendMode::DstColor, sf::BlendMode::Zero) };
+			const sf::BlendMode blendModes[4] = { sf::BlendMode(sf::BlendMode::Factor::One, sf::BlendMode::Factor::Zero),
+			sf::BlendMode(sf::BlendMode::Factor::SrcAlpha, sf::BlendMode::Factor::One, sf::BlendMode::Equation::Add, sf::BlendMode::Factor::One, sf::BlendMode::Factor::One, sf::BlendMode::Equation::Add),
+			sf::BlendMode(sf::BlendMode::Factor::SrcAlpha, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add, sf::BlendMode::Factor::One, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add),
+			sf::BlendMode(sf::BlendMode::Factor::DstColor, sf::BlendMode::Factor::Zero) };
 
 			std::string line;
 			LoadStr(stream, line);
-			if (line != ZLE_VERSION) //1.6 loader is NOT compatible with 1.4 & 1.5
-				return 0;
-			int counter;
-			int temp;
+			if (line != ZLE_VERSION) //1.7 loader is NOT compatible with 1.4 & 1.5 & 1.6
+				return false;
+			std::int32_t counter;
+			std::int32_t temp;
 			float tempF;
 			bool tempB;
 			Load(stream, counter);
-			std::vector<sf::Texture*> textureP;
-			std::vector<sf::Font*> fontP;
-			std::vector<RenderStateObject*> shaderP;
-			textureP.resize(counter);
-			fontP.resize(counter);
-			shaderP.resize(counter);
-			for (int i = 0; i < counter; i++)
+			std::vector<const AssetObject*> textureP;
+			std::vector<const AssetObject*> fontP;
+			std::vector<AssetObject*> shaderP;
+			textureP.resize(counter + 1);
+			fontP.resize(counter + 1);
+			shaderP.resize(counter + 1);
+			textureP.back() = getMissingTexture();
+			fontP.back() = getMissingFont();
+			shaderP.back() = nullptr;
+			for (std::int32_t i = 0; i < counter; i++)
 			{
 				ObjectType otmp;
 				Load(stream, otmp);
@@ -3247,54 +3330,51 @@ namespace zle
 					Load(stream, tempB);
 					continue;
 				}
-				texture_objects[line].type = otmp;
-				if (texture_objects[line].type == ObjectType::Texture)
-					texture_objects[line].UseTexture();
-				if (texture_objects[line].type == ObjectType::Font)
-					texture_objects[line].UseFont();
+				assets[line].type = otmp;
+				if (assets[line].type == ObjectType::Texture)
+					assets[line].UseTexture();
+				else if (assets[line].type == ObjectType::Font)
+					assets[line].UseFont();
+				else
+					assets[line].UseUniforms();
 
-				texture_objects[line].locationData = line;
+				assets[line].locationData = line;
+				bool fail = false;
 
-				if (texture_objects[line].type == ObjectType::Texture)
-					texture_objects[line].texture->loadFromFile((assetFolder / line).string());
-				if (texture_objects[line].type == ObjectType::Font)
-					texture_objects[line].font->loadFromFile((assetFolder / line).string());
+				if (assets[line].type == ObjectType::Texture)
+					fail = !std::filesystem::exists(assetFolder / line) || !assets[line].texture->loadFromFile(assetFolder / line);
+				if (assets[line].type == ObjectType::Font)
+					fail = !std::filesystem::exists(assetFolder / line) || !assets[line].font->openFromFile(assetFolder / line);
 
 
 				Load(stream, tempB);
-				if (texture_objects[line].type == ObjectType::Texture)
-					texture_objects[line].texture->setSmooth(tempB);
+				if (assets[line].type == ObjectType::Texture)
+					assets[line].texture->setSmooth(tempB);
 				Load(stream, tempB);
-				if (texture_objects[line].type == ObjectType::Texture)
-					texture_objects[line].texture->setRepeated(tempB);
-				if (texture_objects[line].type != ObjectType::Texture)
+				if (assets[line].type == ObjectType::Texture)
+					assets[line].texture->setRepeated(tempB);
+
+				textureP[i] = &assets[line];
+				fontP[i] = &assets[line];
+				shaderP[i] = &assets[line];
+
+				if (fail)
 				{
-					texture_objects[line].UseUniforms();
+					textureP[i] = getMissingTexture();
+					fontP[i] = getMissingFont();
+					shaderP[i] = nullptr;
 				}
-				textureP[i] = texture_objects[line].texture.get();
-				shaderP[i] = &texture_objects[line];
-				fontP[i] = texture_objects[line].font.get();
-
 			}
 			Load(stream, counter);
-			for (int i = 0; i < counter; i++)
+			for (std::int32_t i = 0; i < counter; i++)
 			{
 				LoadStr(stream, line);
 
 				Object& o = objects[line];
-				Load(stream, o.color);
+				sf::Color color;
+				Load(stream, color);
+				o.color = sf::Glsl::Vec4(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
 				Load(stream, o.type);
-				switch (o.type)
-				{
-				case ObjectType::Sprite: o.UseSprite(); break;
-				case ObjectType::TileMap: o.UseTileMap(); break;
-				case ObjectType::ParticleSystem: o.UseParticleSystem(); break;
-				case ObjectType::Text: o.UseText(); break;
-				case ObjectType::VertexObject: o.UseVertexObject(); break;
-				case ObjectType::Camera: o.UseCamera(); break;
-				case ObjectType::PointLight: o.UsePointLight(); break;
-				case ObjectType::DirectionalLight: o.UseDirectionalLight(); break;
-				}
 				Load(stream, temp);
 				if (temp != -1)
 				{
@@ -3303,44 +3383,58 @@ namespace zle
 					else
 						o.setTexture(textureP[temp]);
 				}
+				switch (o.type)
+				{
+				case ObjectType::Sprite: o.UseSprite(*o.getTexture()); break;
+				case ObjectType::TileMap: o.UseTileMap(*o.getTexture()); break;
+				case ObjectType::ParticleSystem: o.UseParticleSystem(); break;
+				case ObjectType::Text: o.UseText(*o.getFont()); break;
+				case ObjectType::VertexObject: o.UseVertexObject(); break;
+				case ObjectType::Camera: o.UseCamera(); break;
+				case ObjectType::PointLight: o.UsePointLight(); break;
+				case ObjectType::DirectionalLight: o.UseDirectionalLight(); break;
+				}
 
 				Load(stream, temp);
 				if (temp != -1)
 				{
-					o.useFShader = shaderP[temp];
-					int size;
+					o.fragmentShader = shaderP[temp];
+					std::int32_t size;
 					Load(stream, size);
 					char temp2;
 					o.uniformFData.resize(size);
-					for (int i = 0; i < size; i++)
+					for (std::int32_t j = 0; j < size; j++)
 					{
 						Load(stream, temp2);
-						o.uniformFData[i] = temp2;
+						o.uniformFData[j] = temp2;
 					}
 				}
 
 				Load(stream, temp);
 				if (temp != -1)
 				{
-					o.useVShader = shaderP[temp];
-					int size;
+					o.vertexShader = shaderP[temp];
+					std::int32_t size;
 					Load(stream, size);
 					char temp2;
 					o.uniformVData.resize(size);
-					for (int i = 0; i < size; i++)
+					for (std::int32_t j = 0; j < size; j++)
 					{
 						Load(stream, temp2);
-						o.uniformVData[i] = temp2;
+						o.uniformVData[j] = temp2;
 					}
 				}
-				if (o.useVShader || o.useFShader)
+
+				if (o.vertexShader || o.fragmentShader)
 					o.shader = std::make_unique<sf::Shader>();
-				if (o.useVShader && o.useFShader)
-					o.shader->loadFromFile((assetFolder / o.useVShader->locationData).string(), (assetFolder / o.useFShader->locationData).string());
-				else if (o.useFShader && !o.useVShader)
-					o.shader->loadFromFile((assetFolder / o.useFShader->locationData).string(), sf::Shader::Fragment);
-				else if (!o.useFShader && o.useVShader)
-					o.shader->loadFromFile((assetFolder / o.useVShader->locationData).string(), sf::Shader::Vertex);
+
+				if (o.vertexShader && o.fragmentShader && std::filesystem::exists(assetFolder / o.vertexShader->locationData) && std::filesystem::exists(assetFolder / o.fragmentShader->locationData))
+					o.shader->loadFromFile(assetFolder / o.vertexShader->locationData, assetFolder / o.fragmentShader->locationData);
+				else if (o.fragmentShader && !o.vertexShader && std::filesystem::exists(assetFolder / o.fragmentShader->locationData))
+					o.shader->loadFromFile(assetFolder / o.fragmentShader->locationData, sf::Shader::Type::Fragment);
+				else if (!o.fragmentShader && o.vertexShader && std::filesystem::exists(assetFolder / o.vertexShader->locationData))
+					o.shader->loadFromFile(assetFolder / o.vertexShader->locationData, sf::Shader::Type::Vertex);
+
 
 				Load(stream, temp);
 				o.visible = temp;
@@ -3357,7 +3451,7 @@ namespace zle
 					t->setPosition(tempV);
 
 					Load(stream, tempF);
-					t->setRotation(tempF);
+					t->setRotation(sf::degrees(tempF));
 
 					Load(stream, tempV);
 					t->setScale(tempV);
@@ -3371,12 +3465,12 @@ namespace zle
 					Load(stream, temp);
 					o.UseHitbox();
 					o.getHitbox()->lines.resize(temp);
-					for (int i = 0; i < temp; i++)
+					for (std::int32_t j = 0; j < temp; j++)
 					{
 						Load(stream, tempV);
-						o.getHitbox()->lines[i].start = tempV;
+						o.getHitbox()->lines[j].start = tempV;
 						Load(stream, tempV);
-						o.getHitbox()->lines[i].end = tempV;
+						o.getHitbox()->lines[j].end = tempV;
 					}
 				}
 
@@ -3385,25 +3479,21 @@ namespace zle
 				case ObjectType::Sprite:
 				{
 					sf::Sprite* s = o.sprite.get();
-					s->setColor(o.color);
+					s->setColor(o.getColor());
 
 					sf::IntRect tempI;
 					Load(stream, tempI);
 					s->setTextureRect(tempI);
 					if (o.getTexture())
-						s->setTexture(*o.getTexture());
+						s->setTexture(*o.getTexture()->getTexture());
 				}
 				break;
 				case ObjectType::TileMap:
 				{
 					TileMap* s = o.tilemap.get();
-					unsigned short tempSU1, tempSU2;
 					sf::Vector2u tempVU;
-
-					Load(stream, tempSU1);
-					Load(stream, tempSU2);
-					s->setTextureGap(tempSU1, tempSU2);
-
+					Load(stream, tempVU);
+					s->setTextureGap(tempVU);
 					Load(stream, tempVU);
 					s->setTextureTileSize(tempVU);
 					Load(stream, tempVU);
@@ -3411,27 +3501,28 @@ namespace zle
 					Load(stream, tempVU);
 					s->setTileSize(tempVU);
 
-					s->setColor(o.color);
-					sf::Uint16 tileID;
-					for (int i = 0; i < s->getTileCount().x; i++)
-						for (int j = 0; j < s->getTileCount().y; j++)
+					s->setColor(o.getColor());
+					std::uint16_t tileID;
+					for (std::int32_t x = 0; x < s->getTileCount().x; x++)
+						for (std::int32_t y = 0; y < s->getTileCount().y; y++)
 						{
 							Load(stream, tileID);
-							s->setTileID(sf::Vector2u(i, j), tileID);
+							s->setTileID(sf::Vector2u(x, y), tileID);
 						}
-					s->setTexture(o.getTexture());
+					s->setTexture(o.getTexture()->getTexture());
 				}
 				break;
 				case ObjectType::ParticleSystem:
 				{
-					o.particleSystem->loadFromStream(stream, true);
-					o.particleSystem->setTexture(o.getTexture());
+					o.particleSystem->loadFromStream(stream);
+					if (o.getTexture())
+						o.particleSystem->setTexture(o.getTexture()->getTexture());
 				}
 				break;
 				case ObjectType::Text:
 				{
-					unsigned char style = 0;
-					unsigned int size = 0;
+					std::uint8_t style = 0;
+					std::uint32_t size = 0;
 					float spacing = 0;
 					LoadStr(stream, line);
 					Load(stream, size);
@@ -3443,81 +3534,82 @@ namespace zle
 					o.text->setLineSpacing(spacing);
 					Load(stream, spacing);
 					o.text->setLetterSpacing(spacing);
-					o.text->setFont(*o.getFont());
+					o.text->setFont(*o.getFont()->getFont());
 				}
 				break;
 				case ObjectType::VertexObject:
 				{
 					sf::PrimitiveType type;
 					bool buffer;
-					unsigned int count;
+					std::uint32_t count;
 					Load(stream, type);
 					Load(stream, buffer);
 					Load(stream, count);
-					o.vObject->UseBuffer(buffer);
-					o.vObject->setPrimitiveType(type);
-					o.vObject->resize(count);
-					for (int i = 0; i < count; i++)
+					o.vertexObject->UseBuffer(buffer);
+					o.vertexObject->setPrimitiveType(type);
+					o.vertexObject->resize(count);
+					for (std::int32_t j = 0; j < count; j++)
 					{
 						sf::Vector2f v;
 						sf::Color c;
 						Load(stream, v);
 						Load(stream, c);
-						(*o.vObject)[i].position = v;
-						(*o.vObject)[i].color = c;
+						(*o.vertexObject)[j].position = v;
+						(*o.vertexObject)[j].color = c;
 						Load(stream, v);
-						(*o.vObject)[i].texCoords = v;
+						(*o.vertexObject)[j].texCoords = v;
 					}
 					if (o.getTexture())
-						o.vObject->setTexture(o.getTexture());
-					o.vObject->Update();
+						o.vertexObject->setTexture(o.getTexture()->getTexture());
+					o.vertexObject->Update();
 				}
 				break;
 				case ObjectType::Camera:
 				{
-					sf::Vector2f t;
-					Load(stream, t);
-					o.camera->setCenter(t);
+					sf::Vector2f u;
+					Load(stream, u);
+					o.camera->setCenter(u);
 					if (line != "[Main Camera]")
 					{
-						Load(stream, t);
-						o.camera->setSize(t);
-						Load(stream, t.x);
-						o.camera->setRotation(t.x);
+						Load(stream, u);
+						o.camera->setSize(u);
+						Load(stream, u.x);
+						o.camera->setRotation(sf::degrees(u.x));
 					}
-					Load(stream, t.x);
-					o.camera->setTextureMultiplier(t.x);
+					Load(stream, u.x);
+					o.camera->setTextureMultiplier(u.x);
 				}
 				break;
 				case ObjectType::PointLight:
 				{
-					float t;
-					sf::Uint16 t2;
-					Load(stream, t);
-					o.pointLight->setRadius(t);
-					Load(stream, t);
-					o.pointLight->setIntensity(t);
+					float u;
+					std::uint16_t t2;
+					Load(stream, u);
+					o.pointLight->setRadius(u);
+					Load(stream, u);
+					o.pointLight->setIntensity(u);
 					Load(stream, t2);
 					o.pointLight->setResolution(t2);
 				}
 				break;
 				case ObjectType::DirectionalLight:
 				{
-					float t;
+					float u;
 					sf::Vector2f t3;
-					sf::Uint16 t2;
+					std::uint16_t t2;
 					Load(stream, t3);
 					o.directionalLight->setSize(t3);
-					Load(stream, t);
-					o.directionalLight->setIntensity(t);
+					Load(stream, u);
+					o.directionalLight->setIntensity(u);
 					Load(stream, t2);
 					o.directionalLight->setResolution(t2);
 				}
 				break;
+				default: break;
 				}
 
 			}
-			return 1;
+			return true;
 		}
 
 		/// <summary>
@@ -3527,14 +3619,14 @@ namespace zle
 		void clear()
 		{
 			objects.clear();
-			texture_objects.clear();
+			assets.clear();
 		}
 
 	private:
-		virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const
+		void draw(sf::RenderTarget& target, sf::RenderStates states) const override
 		{
 			states.transform *= getTransform();
-			for (sf::Int16 i = INT8_MIN; i <= INT8_MAX; i++)
+			for (std::int16_t i = INT8_MIN; i <= INT8_MAX; i++)
 			{
 				for (auto& n : objects)
 				{

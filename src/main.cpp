@@ -8,30 +8,30 @@ using namespace std;
 //#define SWAPCOLORS
 //#define BORNAMODE
 #define FANCYMODE
-bool Circle_Rectangle(const sf::Vector2f& pos1, const float radius1, const sf::FloatRect& rectangle)
+bool Circle_Rectangle(const Vector2f& pos1, const float radius1, const FloatRect& rectangle)
 {
-    sf::Vector2f tests = pos1;
-    if (pos1.x < rectangle.left)
-        tests.x = rectangle.left;
-    else if (pos1.x > rectangle.left + rectangle.width)
-        tests.x = rectangle.left + rectangle.width;
+    Vector2f tests = pos1;
+    if (pos1.x < rectangle.position.x)
+        tests.x = rectangle.position.x;
+    else if (pos1.x > rectangle.position.x + rectangle.size.x)
+        tests.x = rectangle.position.x + rectangle.size.x;
 
-    if (pos1.y < rectangle.top)
-        tests.y = rectangle.top;
-    else if (pos1.y > rectangle.top + rectangle.height)
-        tests.y = rectangle.top + rectangle.height;
+    if (pos1.y < rectangle.position.y)
+        tests.y = rectangle.position.y;
+    else if (pos1.y > rectangle.position.y + rectangle.size.y)
+        tests.y = rectangle.position.y + rectangle.size.y;
 
-    sf::Vector2f dist = sf::Vector2f(pos1.x - tests.x, pos1.y - tests.y);
-    float distanceSqr = (dist.x * dist.x) + (dist.y * dist.y);
+    const Vector2f dist = sf::Vector2f(pos1.x - tests.x, pos1.y - tests.y);
+    const float distanceSqr = (dist.x * dist.x) + (dist.y * dist.y);
     if (distanceSqr <= radius1 * radius1)
-        return 1;
-    return 0;
+        return true;
+    return false;
 }
 Vector2f normalize(const Vector2f& arg)
 {
-    float len = arg.x * arg.x + arg.y * arg.y;
+    const float len = arg.x * arg.x + arg.y * arg.y;
     if (len == 0.f)
-        return Vector2f();
+        return {};
     return arg / sqrt(len);
 }
 class ToInfinity
@@ -42,7 +42,7 @@ class ToInfinity
         Vector2f dir;
         bool dead = false;
     };
-    int ballCount = 4;
+    const int8_t ballCount = 4;
     //vector<Color> ballColors = { Color(255, 50, 40), Color(255, 255, 255), Color(242, 174, 14), Color(5, 107, 14) };
     //vector<Color> bgColor = { Color(0, 0, 0), Color(200, 30, 0), Color(200, 200, 200), Color(207, 154, 10), Color(11, 87, 18) };
     vector<Color> ballColors = { Color(255, 50, 40), Color(0x5AFFFFFF), Color(242, 174, 14), Color(5, 107, 14) };
@@ -56,7 +56,7 @@ class ToInfinity
     const float ballRadius = (static_cast<float>(canvasSize.x) / mapSize.x) / 4;
     vector<Vector2f> ballPos = { Vector2f(canvasSize.x / 4, canvasSize.y / 4), Vector2f(canvasSize.x / 4 * 3, canvasSize.y / 4),
         Vector2f(canvasSize.x / 4, canvasSize.y / 4 * 3), Vector2f(canvasSize.x / 4 * 3, canvasSize.y / 4 * 3) };
-    vector<vector<Uint8>> map;
+    vector<vector<uint8_t>> map;
     RenderWindow window;
     VertexArray arr;
     VertexBuffer buff;
@@ -64,9 +64,9 @@ class ToInfinity
     View view;
     Font font;
     vector<Text> counters;
-    vector<int> totalTiles;
-    int highestID = 0;
-    int lowestID = 0;
+    vector<int32_t> totalTiles;
+    int8_t highestID = 0;
+    int8_t lowestID = 0;
     vector<zle::ParticleSystem> wallBreak;
     vector<zle::ParticleSystem> ballTrail;
     zle::ParticleSystem snowFlakeSystem;
@@ -75,42 +75,42 @@ class ToInfinity
     Texture snowFlakeTexture;
     Image img;
 
-    const int totalTimerCnt = 60;
-    const int swapColorsCnt = 40;
-    Text timerText;
+    const int32_t totalTimerCnt = 60;
+    const int32_t swapColorsCnt = 40;
+    unique_ptr<Text> timerText;
     Time timer = seconds(totalTimerCnt);
     Time swapColors = seconds(swapColorsCnt);
 
     Shader bgShader;
 public:
-    bool Collided(int ballID, Vector2i& collisionTile)
+    bool Collided(const int8_t ballID, Vector2i& collisionTile)
     {
         //collision
         const Vector2f tileSize = Vector2f(static_cast<float>(canvasSize.x) / mapSize.x, static_cast<float>(canvasSize.y) / mapSize.y);
-        for (int j = -1; j <= 1; j++)
+        for (int8_t j = -1; j <= 1; j++)
         {
-            int coordX = balls[ballID].ball.getPosition().x / tileSize.x + j;
+            const int32_t coordX = balls.at(ballID).ball.getPosition().x / tileSize.x + j;
             if (coordX < 0 || coordX >= mapSize.x)
                 continue;
-            for (int k = -1; k <= 1; k++)
+            for (int8_t k = -1; k <= 1; k++)
             {
-                int coordY = balls[ballID].ball.getPosition().y / tileSize.y + k;
+                const int32_t coordY = balls.at(ballID).ball.getPosition().y / tileSize.y + k;
                 if (coordY < 0 || coordY >= mapSize.y)
                     continue;
-                bool enemyColor = map[coordX][coordY] != ballID + 1;
-                bool collision = enemyColor && Circle_Rectangle(balls[ballID].ball.getPosition(), balls[ballID].ball.getRadius(),
-                    FloatRect(tileSize.x * coordX, tileSize.y * coordY, tileSize.x, tileSize.y));
+                const bool enemyColor = map.at(coordX).at(coordY) != ballID + 1;
+                const bool collision = enemyColor && Circle_Rectangle(balls.at(ballID).ball.getPosition(), balls.at(ballID).ball.getRadius(),
+                    FloatRect({tileSize.x * coordX, tileSize.y * coordY}, {tileSize.x, tileSize.y}));
                 if (collision)
                 {
                     collisionTile = Vector2i(coordX, coordY);
-                    int index = map[coordX][coordY];
-                    for (int i = 0; i < 20; i++)
+                    const uint8_t index = map.at(coordX).at(coordY);
+                    for (int8_t i = 0; i < 20; i++)
                     {
                         Vector2f randPos;
-                        randPos.x = coordX * tileSize.x + tileSize.x / 2 + (static_cast<float>(rand()) / RAND_MAX - 0.5) * (tileSize.x - wallBreak[index].getStartSize());
-                        randPos.y = coordY * tileSize.y + tileSize.y / 2 + (static_cast<float>(rand()) / RAND_MAX - 0.5) * (tileSize.y - wallBreak[index].getStartSize());
-                        wallBreak[index].setSpawnPosition(randPos);
-                        wallBreak[index].Create();
+                        randPos.x = coordX * tileSize.x + tileSize.x / 2 + (static_cast<float>(rand()) / RAND_MAX - 0.5f) * (tileSize.x - wallBreak.at(index).getStartSize());
+                        randPos.y = coordY * tileSize.y + tileSize.y / 2 + (static_cast<float>(rand()) / RAND_MAX - 0.5f) * (tileSize.y - wallBreak.at(index).getStartSize());
+                        wallBreak.at(index).setSpawnPosition(randPos);
+                        wallBreak.at(index).Create();
                     }
                     return true;
                 }
@@ -120,21 +120,23 @@ public:
     }
     void GenCircle()
     {
-        img.create(512, 512, Color::Transparent);
-        for (int i = 0; i < img.getSize().x; i++)
-            for (int j = 0; j < img.getSize().y; j++)
+        img.resize(Vector2u(512, 512), Color::Transparent);
+        for (int32_t i = 0; i < img.getSize().x; i++)
+            for (int32_t j = 0; j < img.getSize().y; j++)
                 if ((i - img.getSize().x / 2) * (i - img.getSize().x / 2) + (j - img.getSize().y / 2) * (j - img.getSize().y / 2) < 256 * 256)
-                    img.setPixel(i, j, Color::White);
+                    img.setPixel(Vector2u(i, j), Color::White);
         circle.loadFromImage(img);
     }
     void Start()
     {
 #ifdef SFML_SYSTEM_EMSCRIPTEN
         window.create(VideoMode(1920 * 4, 1080 * 4), "ToInfinity", Style::None);
+#elif defined(SFML_SYSTEM_ESP32)
+        window.create(VideoMode({160, 128}), "ToInfinity", Style::None, State::Fullscreen);
 #else
-        window.create(VideoMode(1920, 1080), "ToInfinity", Style::None);
+        window.create(VideoMode({1920, 1080}), "ToInfinity", Style::None, State::Fullscreen);
 #endif
-        window.setVerticalSyncEnabled(1);
+        window.setVerticalSyncEnabled(true);
 
         //bgColor.emplace_back(Color::Black);
         //for (int i = 0; i < 20; i++)
@@ -150,9 +152,9 @@ public:
         ballTrail.resize(ballCount);
         GenCircle();
 
-        snowFlakeTexture.loadFromFile("snowflake.png");
+        snowFlakeTexture.loadFromFile("Res/snowflake.png");
         snowFlakeSystem.setTexture(&snowFlakeTexture);
-        snowFlakeSystem.setParticleType(zle::ParticleSystem::ParticleType::QuadsTriangles);
+        snowFlakeSystem.setParticleType(zle::ParticleSystem::ParticleType::Quads);
         snowFlakeSystem.setCreateOnUpdate(false);
         snowFlakeSystem.setStartForce(Vector2f(0, 5));
         snowFlakeSystem.setStartSize(50);
@@ -162,187 +164,186 @@ public:
         snowFlakeSystem.setRandomStartSize(10);
         snowFlakeSystem.setFading(0.5);
 
-        for (int i = 0; i < balls.size(); i++)
+        for (int8_t i = 0; i < balls.size(); i++)
         {
-            balls[i].ball.setRadius(ballRadius);
-            balls[i].ball.setPosition(ballPos[i]);
-            balls[i].ball.setOrigin(balls[i].ball.getRadius(), balls[i].ball.getRadius());
-            balls[i].dir = Vector2f(1 + rand() % 2 * -2, 1 + rand() % 2 * -2);
-            balls[i].ball.move((static_cast<float>(rand()) / RAND_MAX * 2 - 1) * canvasSize.x / 10.f,
-                        (static_cast<float>(rand()) / RAND_MAX * 2 - 1) * canvasSize.y / 10.f);
-            balls[i].ball.setFillColor(ballColors[i]);
-            ballTrail[i].loadFromFile("ballTrail.psy");
-            ballTrail[i].setTexture(&circle);
-            ballTrail[i].useBothColors(false);
-            ballTrail[i].setStartColor(ballColors[i]);
-            ballTrail[i].setCreateOnUpdate(false);
-            ballTrail[i].setStartSize(balls[i].ball.getRadius() / 1.3);
-            ballTrail[i].setEndSize(balls[i].ball.getRadius() / 10);
-            ballTrail[i].setLifeTime(0.3);
+            balls.at(i).ball.setRadius(ballRadius);
+            balls.at(i).ball.setPosition(ballPos.at(i));
+            balls.at(i).ball.setOrigin({balls.at(i).ball.getRadius(), balls.at(i).ball.getRadius()});
+            balls.at(i).dir = Vector2f(1 + rand() % 2 * -2, 1 + rand() % 2 * -2);
+            balls.at(i).ball.move({(static_cast<float>(rand()) / RAND_MAX * 2 - 1) * canvasSize.x / 10.f,
+                        (static_cast<float>(rand()) / RAND_MAX * 2 - 1) * canvasSize.y / 10.f});
+            balls.at(i).ball.setFillColor(ballColors.at(i));
+            ballTrail.at(i).loadFromFile("Res/ballTrail.psy");
+            ballTrail.at(i).setTexture(&circle);
+            ballTrail.at(i).useBothColors(false);
+            ballTrail.at(i).setStartColor(ballColors.at(i));
+            ballTrail.at(i).setCreateOnUpdate(false);
+            ballTrail.at(i).setStartSize(balls.at(i).ball.getRadius() / 1.3f);
+            ballTrail.at(i).setEndSize(balls.at(i).ball.getRadius() / 10);
+            ballTrail.at(i).setLifeTime(0.3f);
         }
-        for (int i = 0; i < wallBreak.size(); i++)
+        for (int8_t i = 0; i < wallBreak.size(); i++)
         {
-            wallBreak[i].loadFromFile("wallBreak.psy");
-            wallBreak[i].setCreateOnUpdate(false);
-            wallBreak[i].setStartColor(bgColor[i]);
-            wallBreak[i].setEndColor(bgColor[i]);
-            wallBreak[i].setStartSize(static_cast<float>(canvasSize.x) / mapSize.x / 3);
-            wallBreak[i].setMaxParticles(200);
+            wallBreak.at(i).loadFromFile("Res/wallBreak.psy");
+            wallBreak.at(i).setCreateOnUpdate(false);
+            wallBreak.at(i).setStartColor(bgColor[i]);
+            wallBreak.at(i).setEndColor(bgColor[i]);
+            wallBreak.at(i).setStartSize(static_cast<float>(canvasSize.x) / mapSize.x / 3);
+            wallBreak.at(i).setMaxParticles(200);
         }
-        wallBreak[0].setMaxParticles(1000);
+        wallBreak.at(0).setMaxParticles(1000);
 
-        view.reset(FloatRect(0, 0, canvasSize.x, canvasSize.y));
+        view = View(FloatRect({0, 0}, Vector2f(canvasSize.x, canvasSize.y)));
         map.resize(mapSize.x);
         for (auto& n : map)
             n.resize(mapSize.y);
 
-        counters.resize(balls.size());
+        counters.resize(balls.size(), font);
         totalTiles.resize(balls.size());
 
         arr.resize(6 * mapSize.x * mapSize.y);
-        arr.setPrimitiveType(Triangles);
+        arr.setPrimitiveType(PrimitiveType::Triangles);
         const Vector2f tileSize = Vector2f(static_cast<float>(canvasSize.x) / mapSize.x, static_cast<float>(canvasSize.y) / mapSize.y);
-        for (int i = 0; i < mapSize.x; i++)
-            for (int j = 0; j < mapSize.y; j++)
+        for (int8_t i = 0; i < mapSize.x; i++)
+            for (int8_t j = 0; j < mapSize.y; j++)
             {
-                map[i][j] = 0;
+                map.at(i).at(j) = 0;
 
                 Vertex* ptr = &arr[(j + i * mapSize.y) * 6];
                 ptr[0].position = Vector2f(tileSize.x * i, tileSize.y * j);
                 ptr[1].position = Vector2f(tileSize.x * (i + 1), tileSize.y * j);
                 ptr[2].position = Vector2f(tileSize.x * (i + 1), tileSize.y * (j + 1));
                 ptr[3].position = Vector2f(tileSize.x * i, tileSize.y * (j + 1));
-                for (int k = 0; k < 4; k++)
+                for (int8_t k = 0; k < 4; k++)
                 {
                     ptr[k].texCoords = ptr[k].position;
-                    ptr[k].color = bgColor[map[i][j]];
+                    ptr[k].color = bgColor.at(map.at(i).at(j));
                 }
 
                 ptr[4] = ptr[0];
                 ptr[5] = ptr[2];
             }
         buff.create(arr.getVertexCount());
-        buff.setPrimitiveType(Triangles);
+        buff.setPrimitiveType(PrimitiveType::Triangles);
         buff.update(&arr[0]);
 
-        font.loadFromFile("Montserrat.ttf");
-        timerText.setFont(font);
-        timerText.setCharacterSize(50);
-        timerText.setPosition(Vector2f(canvasSize.x / 30, canvasSize.y / 30));
-        for (int i = 0; i < counters.size(); i++)
+        font.openFromFile("Res/Montserrat.ttf");
+        timerText = make_unique<Text>(font);
+        timerText->setCharacterSize(50);
+        timerText->setPosition(Vector2f(canvasSize.x / 30, canvasSize.y / 30));
+        for (int8_t i = 0; i < counters.size(); i++)
         {
-            counters[i].setFont(font);
-            counters[i].setFillColor(ballColors[i]);
-            counters[i].setOutlineColor(Color(255, 255, 255, 96));
-            counters[i].setOutlineThickness(0);
-            counters[i].setCharacterSize(80);
-            counters[i].setPosition(canvasSize.x / 2 + (static_cast<float>(i) / (counters.size() - 1) - 0.5) * canvasSize.x / 2, canvasSize.y / 10 * 9);
+            counters.at(i).setFillColor(ballColors.at(i));
+            counters.at(i).setOutlineColor(Color(255, 255, 255, 96));
+            counters.at(i).setOutlineThickness(0);
+            counters.at(i).setCharacterSize(80);
+            counters.at(i).setPosition({canvasSize.x / 2 + (static_cast<float>(i) / (counters.size() - 1) - 0.5f) * canvasSize.x / 2, canvasSize.y / 10 * 9.f});
 
-            totalTiles[i] = 0;
-            counters[i].setString("0");
-            counters[i].setOrigin(counters[i].getLocalBounds().width / 2, counters[i].getLocalBounds().height / 2);
+            totalTiles.at(i) = 0;
+            counters.at(i).setString("0");
+            counters.at(i).setOrigin({counters.at(i).getLocalBounds().size.x / 2, counters.at(i).getLocalBounds().size.y / 2});
         }
 #ifdef FANCYMODE
-        bgShader.loadFromFile("defaultVertex.glsl", "bgShader.glsl");
+        bgShader.loadFromFile("Res/defaultVertex.glsl", "Res/bgShader.glsl");
         bgShader.setUniform("goldColor", Glsl::Vec4(bgColor[3].r / 255.f, bgColor[3].g / 255.f, bgColor[3].b / 255.f, 1));
         bgShader.setUniform("whiteColor", Glsl::Vec4(bgColor[2].r / 255.f, bgColor[2].g / 255.f, bgColor[2].b / 255.f, 1));
         bgShader.setUniform("greenColor", Glsl::Vec4(bgColor[4].r / 255.f, bgColor[4].g / 255.f, bgColor[4].b / 255.f, 1));
 #endif
         Update();
     }
-    void Increment(int i, const Vector2i& pos)
+    void Increment(int8_t i, const Vector2i& pos)
     {
-        counters[i].setString(to_string(totalTiles[i]));
-        counters[i].setOrigin(counters[i].getLocalBounds().width / 2, counters[i].getLocalBounds().height / 2);
+        counters.at(i).setString(to_string(totalTiles.at(i)));
+        counters.at(i).setOrigin({counters.at(i).getLocalBounds().size.x / 2.f, counters.at(i).getLocalBounds().size.y / 2.f});
     }
     void BallUpdate(const Time& delta)
     {
         bool collided = false;
-        for (int i = 0; i < ballCount; i++)
+        for (int8_t i = 0; i < ballCount; i++)
         {
-            if (balls[i].dead)
+            if (balls.at(i).dead)
                 continue;
-            Vector2f prevPos = balls[i].ball.getPosition();
+            const Vector2f prevPos = balls.at(i).ball.getPosition();
             bool changedX = false;
             bool changedY = false;
             Vector2i tileID;
-            balls[i].ball.move(balls[i].dir.x * delta.asSeconds() * ballSpeed, 0);
+            balls.at(i).ball.move({balls.at(i).dir.x * delta.asSeconds() * ballSpeed, 0.f});
             if (Collided(i, tileID))
             {
                 changedX = true;
-                balls[i].dir.x = -balls[i].dir.x;
+                balls.at(i).dir.x = -balls.at(i).dir.x;
                 collided = true;
                 Increment(i, tileID);
 
-                map[tileID.x][tileID.y] = i + 1;
-                for (int j = 0; j < 6; j++)
-                    arr[(tileID.y + tileID.x * mapSize.y) * 6 + j].color = bgColor[map[tileID.x][tileID.y]];
+                map.at(tileID.x).at(tileID.y) = i + 1;
+                for (int8_t j = 0; j < 6; j++)
+                    arr[(tileID.y + tileID.x * mapSize.y) * 6 + j].color = bgColor.at(map.at(tileID.x).at(tileID.y));
             }
-            if (balls[i].ball.getPosition().x - ballRadius < 0)
+            if (balls.at(i).ball.getPosition().x - ballRadius < 0)
             {
                 changedX = true;
-                balls[i].dir.x = 1;
+                balls.at(i).dir.x = 1;
             }
-            if (balls[i].ball.getPosition().x + ballRadius >= canvasSize.x)
+            if (balls.at(i).ball.getPosition().x + ballRadius >= canvasSize.x)
             {
                 changedX = true;
-                balls[i].dir.x = -1;
+                balls.at(i).dir.x = -1;
             }
             if (changedX)
-                balls[i].ball.move(balls[i].dir.x * delta.asSeconds() * ballSpeed, 0);
+                balls.at(i).ball.move({balls.at(i).dir.x * delta.asSeconds() * ballSpeed, 0.f});
 
-            balls[i].ball.move(0, balls[i].dir.y * delta.asSeconds() * ballSpeed);
+            balls.at(i).ball.move({0.f, balls.at(i).dir.y * delta.asSeconds() * ballSpeed});
             if (Collided(i, tileID))
             {
                 changedY = true;
-                balls[i].dir.y = -balls[i].dir.y;
+                balls.at(i).dir.y = -balls.at(i).dir.y;
                 collided = true;
                 Increment(i, tileID);
 
-                map[tileID.x][tileID.y] = i + 1;
-                for (int j = 0; j < 6; j++)
-                    arr[(tileID.y + tileID.x * mapSize.y) * 6 + j].color = bgColor[map[tileID.x][tileID.y]];
+                map.at(tileID.x).at(tileID.y) = i + 1;
+                for (int8_t j = 0; j < 6; j++)
+                    arr[(tileID.y + tileID.x * mapSize.y) * 6 + j].color = bgColor.at(map.at(tileID.x).at(tileID.y));
             }
-            if (balls[i].ball.getPosition().y - ballRadius < 0)
+            if (balls.at(i).ball.getPosition().y - ballRadius < 0)
             {
                 changedY = true;
-                balls[i].dir.y = 1;
+                balls.at(i).dir.y = 1;
             }
-            if (balls[i].ball.getPosition().y + ballRadius >= canvasSize.y)
+            if (balls.at(i).ball.getPosition().y + ballRadius >= canvasSize.y)
             {
                 changedY = true;
-                balls[i].dir.y = -1;
+                balls.at(i).dir.y = -1;
             }
             if (changedY)
-                balls[i].ball.move(0, balls[i].dir.y * delta.asSeconds() * ballSpeed);
-            const float steps = 4;
-            for (int k = 0; k < steps; k++)
+                balls.at(i).ball.move({0.f, balls.at(i).dir.y * delta.asSeconds() * ballSpeed});
+            const float steps = 4.f;
+            for (int8_t k = 0; k < steps; k++)
             {
-                ballTrail[i].setSpawnPosition(prevPos + k / steps * (balls[i].ball.getPosition() - prevPos));
-                ballTrail[i].Create();
-                ballTrail[i].Update(delta / steps);
+                ballTrail.at(i).setSpawnPosition(prevPos + k / steps * (balls.at(i).ball.getPosition() - prevPos));
+                ballTrail.at(i).Create();
+                ballTrail.at(i).Update(delta / steps);
             }
         }
-        for (int i = 0; i < balls.size(); i++)
-            totalTiles[i] = 0;
-        for (int i = 0; i < mapSize.x; i++)
-            for (int j = 0; j < mapSize.y; j++)
+        for (int8_t i = 0; i < balls.size(); i++)
+            totalTiles.at(i) = 0;
+        for (int8_t i = 0; i < mapSize.x; i++)
+            for (int8_t j = 0; j < mapSize.y; j++)
             {
-                if (map[i][j] > 0)
-                    totalTiles[map[i][j] - 1]++;
+                if (map.at(i).at(j) > 0)
+                    totalTiles.at(map.at(i).at(j) - 1)++;
             }
-        for (int i = 0; i < balls.size(); i++)
+        for (int8_t i = 0; i < balls.size(); i++)
         {
-            if (balls[i].dead)
+            if (balls.at(i).dead)
                 continue;
-            if (totalTiles[highestID] < totalTiles[i])
+            if (totalTiles.at(highestID) < totalTiles.at(i))
             {
-                counters[highestID].setOutlineThickness(0);
-                counters[i].setOutlineThickness(3);
+                counters.at(highestID).setOutlineThickness(0);
+                counters.at(i).setOutlineThickness(3);
 
                 highestID = i;
             }
-            if (totalTiles[lowestID] > totalTiles[i])
+            if (totalTiles.at(lowestID) > totalTiles.at(i))
                 lowestID = i;
         }
         if (collided)
@@ -356,15 +357,14 @@ public:
         while (window.isOpen())
         {
             delta = clock.restart();
-            Event event;
-            while (window.pollEvent(event))
+            while (auto m = window.pollEvent())
             {
 #ifndef BORNAMODE
-                if (event.type == Event::Closed)
+                if (m->is<Event::Closed>())
                     window.close();
-                if (event.type == Event::KeyReleased)
+                if (auto n = m->getIf<Event::KeyReleased>())
                 {
-                    if (event.key.code == Keyboard::Escape)
+                    if (n->code == Keyboard::Key::Escape)
                         window.close();
                 }
 #endif
@@ -383,62 +383,62 @@ public:
             Vector2f ball0New = Vector2f();
             Vector2f ball1New = Vector2f();
             Vector2f ball2New = Vector2f();
-            if (Keyboard::isKeyPressed(Keyboard::W))
+            if (Keyboard::isKeyPressed(Keyboard::Key::W))
                 ball0New.y = -1;
-            if (Keyboard::isKeyPressed(Keyboard::A))
+            if (Keyboard::isKeyPressed(Keyboard::Key::A))
                 ball0New.x = -1;
-            if (Keyboard::isKeyPressed(Keyboard::S))
+            if (Keyboard::isKeyPressed(Keyboard::Key::S))
                 ball0New.y = 1;
-            if (Keyboard::isKeyPressed(Keyboard::D))
+            if (Keyboard::isKeyPressed(Keyboard::Key::D))
                 ball0New.x = 1;
-            if (Keyboard::isKeyPressed(Keyboard::I))
+            if (Keyboard::isKeyPressed(Keyboard::Key::I))
                 ball1New.y = -1;
-            if (Keyboard::isKeyPressed(Keyboard::J))
+            if (Keyboard::isKeyPressed(Keyboard::Key::J))
                 ball1New.x = -1;
-            if (Keyboard::isKeyPressed(Keyboard::K))
+            if (Keyboard::isKeyPressed(Keyboard::Key::K))
                 ball1New.y = 1;
-            if (Keyboard::isKeyPressed(Keyboard::L))
+            if (Keyboard::isKeyPressed(Keyboard::Key::L))
                 ball1New.x = 1;
-            if (Keyboard::isKeyPressed(Keyboard::Numpad8))
+            if (Keyboard::isKeyPressed(Keyboard::NumpadKey::8))
                 ball2New.y = -1;
-            if (Keyboard::isKeyPressed(Keyboard::Numpad4))
+            if (Keyboard::isKeyPressed(Keyboard::NumpadKey::4))
                 ball2New.x = -1;
-            if (Keyboard::isKeyPressed(Keyboard::Numpad5))
+            if (Keyboard::isKeyPressed(Keyboard::NumpadKey::5))
                 ball2New.y = 1;
-            if (Keyboard::isKeyPressed(Keyboard::Numpad6))
+            if (Keyboard::isKeyPressed(Keyboard::NumpadKey::6))
                 ball2New.x = 1;
             if (ball0New.x != 0 || ball0New.y != 0)
-                balls[0].dir = normalize(ball0New);
+                balls.at(0).dir = normalize(ball0New);
             if (ball1New.x != 0 || ball1New.y != 0)
-                balls[1].dir = normalize(ball1New);
+                balls.at(1).dir = normalize(ball1New);
             if (ball2New.x != 0 || ball2New.y != 0)
-                balls[2].dir = normalize(ball2New);
+                balls.at(2).dir = normalize(ball2New);
 #endif
 #ifdef SWAPCOLORS
             swapColors -= delta;
             if (swapColors < Time::Zero)
             {
                 swapColors = seconds(swapColorsCnt);
-                bgColor.push_back(bgColor[1]);
+                bgColor.push_back(bgColor.at(1));
                 bgColor.erase(bgColor.begin() + 1);
-                ballColors.push_back(ballColors[0]);
+                ballColors.push_back(ballColors.at(0));
                 ballColors.erase(ballColors.begin());
-                for (int i = 0; i < ballCount; i++)
+                for (int8_t i = 0; i < ballCount; i++)
                 {
-                    balls[i].ball.setFillColor(ballColors[i]);
-                    ballTrail[i].setStartColor(ballColors[i]);
-                    wallBreak[i + 1].setStartColor(bgColor[i + 1]);
-                    wallBreak[i + 1].setEndColor(bgColor[i + 1]);
-                    counters[i].setFillColor(ballColors[i]);
+                    balls.at(i).ball.setFillColor(ballColors.at(i));
+                    ballTrail.at(i).setStartColor(ballColors.at(i));
+                    wallBreak.at(i + 1).setStartColor(bgColor.at(i + 1));
+                    wallBreak.at(i + 1).setEndColor(bgColor.at(i + 1));
+                    counters.at(i).setFillColor(ballColors.at(i));
                 }
-                for (int i = 0; i < mapSize.x; i++)
-                    for (int j = 0; j < mapSize.y; j++)
+                for (int8_t i = 0; i < mapSize.x; i++)
+                    for (int8_t j = 0; j < mapSize.y; j++)
                     {
-                        int index = map[i][j];
+                        const uint8_t index = map.at(i).at(j);
                         if (index == 0)
                             continue;
-                        for (int k = 0; k < 6; k++)
-                            arr[(i * mapSize.y + j) * 6 + k].color = bgColor[index];
+                        for (int8_t k = 0; k < 6; k++)
+                            arr[(i * mapSize.y + j) * 6 + k].color = bgColor.at(index);
                     }
             }
 #endif
@@ -450,14 +450,14 @@ public:
                     timer = Time::Zero;
                 else
                 {
-                    balls[lowestID].dead = true;
-                    for (int i = 0; i < mapSize.x; i++)
-                        for (int j = 0; j < mapSize.y; j++)
-                            if (map[i][j] == lowestID + 1)
+                    balls.at(lowestID).dead = true;
+                    for (int8_t i = 0; i < mapSize.x; i++)
+                        for (int8_t j = 0; j < mapSize.y; j++)
+                            if (map.at(i).at(j) == lowestID + 1)
                             {
-                                map[i][j] = 0;
-                                for (int k = 0; k < 6; k++)
-                                    arr[(i * mapSize.y + j) * 6 + k].color = bgColor[map[i][j]];
+                                map.at(i).at(j) = 0;
+                                for (int8_t k = 0; k < 6; k++)
+                                    arr[(i * mapSize.y + j) * 6 + k].color = bgColor.at(map.at(i).at(j));
                             }
                     lowestID = highestID;
                     timer = seconds(totalTimerCnt);
@@ -467,10 +467,10 @@ public:
 #endif
             BallUpdate(delta);
 
-            for (int i = 0; i < wallBreak.size(); i++)
-                wallBreak[i].Update(delta);
+            for (int8_t i = 0; i < wallBreak.size(); i++)
+                wallBreak.at(i).Update(delta);
 
-            window.clear(bgColor[2]);
+            window.clear(bgColor.at(2));
             window.setView(view);
 
             window.draw(snowFlakeSystem);
@@ -486,13 +486,13 @@ public:
                 window.draw(arr);
 #endif
 
-            for (int i = 0; i < wallBreak.size(); i++)
-                window.draw(wallBreak[i]);
-            for (int i = 0; i < ballTrail.size(); i++)
+            for (int8_t i = 0; i < wallBreak.size(); i++)
+                window.draw(wallBreak.at(i));
+            for (int8_t i = 0; i < ballTrail.size(); i++)
             {
-                if (balls[i].dead)
+                if (balls.at(i).dead)
                     continue;
-                window.draw(ballTrail[i]);
+                window.draw(ballTrail.at(i));
             }
 
             for (auto& n : balls)
@@ -501,13 +501,13 @@ public:
                     continue;
                 window.draw(n.ball);
             }
-            for (int i = 0; i < balls.size(); i++)
+            for (int8_t i = 0; i < balls.size(); i++)
             {
-                if (balls[i].dead)
+                if (balls.at(i).dead)
                     continue;
-                window.draw(counters[i]);
+                window.draw(counters.at(i));
             }
-            window.draw(timerText);
+            window.draw(*timerText);
             window.display();
         }
     }
